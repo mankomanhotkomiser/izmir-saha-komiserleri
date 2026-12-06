@@ -498,7 +498,653 @@ const getGunTarihi = (haftaNo: number, gunIndex: number) => {
     const aylar = ['OCAK', 'ŞUBAT', 'MART', 'NİSAN', 'MAYIS', 'HAZİRAN', 'TEMMUZ', 'AĞUSTOS', 'EYLÜL', 'EKİM', 'KASIM', 'ARALIK'];
     return `${hedefTarih.getDate()} ${aylar[hedefTarih.getMonth()]}`;
 };
+// 🔥 TÜRKÇE HARF DUYARSIZ AKILLI ARAMA NORMALİZASYONU 🔥
 
+const aramaNormalize = (metin: any): string => {
+
+    if (!metin) return '';
+
+    return turkceBuyukHarf(metin)
+
+        .replace(/İ/g, 'I')
+
+        .replace(/Ş/g, 'S')
+
+        .replace(/Ğ/g, 'G')
+
+        .replace(/Ü/g, 'U')
+
+        .replace(/Ö/g, 'O')
+
+        .replace(/Ç/g, 'C')
+
+        .replace(/\s+/g, ' ')
+
+        .trim();
+
+};
+
+
+
+// 🔥 SUPABASE HAKEM & GÖZLEMCİ ZIRHLI KAYIT MOTORU 🔥
+
+const veritabaninaKisiEkle = async (
+
+    tablo: 'hakemler' | 'gozlemciler',
+
+    hamIsim: any,
+
+    hamSehir: any
+
+): Promise<{ basarili: boolean; isim: string; hata?: string }> => {
+
+    const temizIsim = turkceBuyukHarf(hamIsim || '').replace(/\s+/g, ' ').trim();
+
+    if (
+
+        !temizIsim ||
+
+        temizIsim.length < 3 ||
+
+        temizIsim === 'YENI_KAYIT' ||
+
+        temizIsim.includes('TIKLA') ||
+
+        temizIsim.includes('LÜTFEN SEÇ') ||
+
+        temizIsim === '-- SEÇ --'
+
+    ) {
+
+        return { basarili: false, isim: '' };
+
+    }
+
+
+
+    const kayitliSehir = typeof window !== 'undefined' ? localStorage.getItem('aktifSehir') : '';
+
+    let hedefSehir = String(hamSehir || kayitliSehir || 'izmir').toLowerCase().trim();
+
+    if (!hedefSehir || hedefSehir === 'genelmerkez') hedefSehir = 'izmir';
+
+
+
+    try {
+
+        const { data: mevcutlar, error: selectErr } = await supabase
+
+            .from(tablo)
+
+            .select('ad_soyad')
+
+            .eq('sehir', hedefSehir);
+
+
+
+        if (!selectErr && Array.isArray(mevcutlar)) {
+
+            const zatenVar = mevcutlar.some(
+
+                (k: any) => aramaNormalize(k?.ad_soyad) === aramaNormalize(temizIsim)
+
+            );
+
+            if (zatenVar) {
+
+                return { basarili: true, isim: temizIsim };
+
+            }
+
+        }
+
+
+
+        const denenecekPayloadlar: Record<string, any>[] = [
+
+            { ad_soyad: temizIsim, sehir: hedefSehir, bolge: turkceBuyukHarf(hedefSehir), aktif_mi: true },
+
+            { ad_soyad: temizIsim, sehir: hedefSehir, bolge: turkceBuyukHarf(hedefSehir) },
+
+            { ad_soyad: temizIsim, sehir: hedefSehir }
+
+        ];
+
+
+
+        let sonHataMesaji = '';
+
+
+
+        for (const payload of denenecekPayloadlar) {
+
+            const { error: insErr } = await supabase.from(tablo).insert([payload]);
+
+            if (!insErr) {
+
+                return { basarili: true, isim: temizIsim };
+
+            }
+
+
+
+            sonHataMesaji = insErr.message || String(insErr);
+
+            const hataKodu = (insErr as any).code || '';
+
+
+
+            if (hataKodu === '23505' || sonHataMesaji.toLowerCase().includes('pkey')) {
+
+                const { data: sonKayit } = await supabase
+
+                    .from(tablo)
+
+                    .select('id')
+
+                    .order('id', { ascending: false })
+
+                    .limit(1);
+
+                const yeniId = (sonKayit && sonKayit[0]?.id ? Number(sonKayit[0].id) : 0) + 1;
+
+                const { error: retryErr } = await supabase
+
+                    .from(tablo)
+
+                    .insert([{ id: yeniId, ...payload }]);
+
+                if (!retryErr) {
+
+                    return { basarili: true, isim: temizIsim };
+
+                }
+
+                sonHataMesaji = retryErr.message || sonHataMesaji;
+
+            }
+
+
+
+            if (hataKodu === '42501' || sonHataMesaji.toLowerCase().includes('row-level security')) {
+
+                break;
+
+            }
+
+        }
+
+
+
+        console.error(`[${tablo}] Supabase kayıt hatası:`, sonHataMesaji);
+
+        return { basarili: false, isim: temizIsim, hata: sonHataMesaji };
+
+    } catch (err: any) {
+
+        console.error(`[${tablo}] beklenmeyen hata:`, err);
+
+        return { basarili: false, isim: temizIsim, hata: err?.message || 'Bağlantı hatası' };
+
+    }
+
+};
+
+
+
+// 🔥 HEM YAZARAK FİLTRELENEN HEM KAYDIRMALI AKILLI HAKEM / GÖZLEMCİ SEÇİCİ 🔥
+
+interface AkilliKisiSeciciProps {
+
+    tip: 'hakem' | 'gozlemci';
+
+    deger: string;
+
+    liste: string[];
+
+    sehir: string;
+
+    tema?: 'koyu' | 'acik';
+
+    onChange: (yeniDeger: string) => void;
+
+    onYeniKaydedildi?: (yeniIsim: string) => void;
+
+}
+
+
+
+const AkilliKisiSecici = ({
+
+    tip,
+
+    deger,
+
+    liste,
+
+    sehir,
+
+    tema = 'koyu',
+
+    onChange,
+
+    onYeniKaydedildi
+
+}: AkilliKisiSeciciProps) => {
+
+    const [acik, setAcik] = useState(false);
+
+    const [arama, setArama] = useState('');
+
+    const [kaydediliyor, setKaydediliyor] = useState(false);
+
+    const kapsayiciRef = React.useRef<HTMLDivElement>(null);
+
+    const inputRef = React.useRef<HTMLInputElement>(null);
+
+
+
+    const temizDeger = (!deger || deger === 'YENI_KAYIT') ? '' : deger;
+
+    const isKoyu = tema === 'koyu';
+
+
+
+    useEffect(() => {
+
+        const disariTiklandi = (e: MouseEvent | TouchEvent) => {
+
+            if (kapsayiciRef.current && !kapsayiciRef.current.contains(e.target as Node)) {
+
+                setAcik(false);
+
+                setArama('');
+
+            }
+
+        };
+
+        if (acik) {
+
+            document.addEventListener('mousedown', disariTiklandi);
+
+            document.addEventListener('touchstart', disariTiklandi);
+
+        }
+
+        return () => {
+
+            document.removeEventListener('mousedown', disariTiklandi);
+
+            document.removeEventListener('touchstart', disariTiklandi);
+
+        };
+
+    }, [acik]);
+
+
+
+    const arananNorm = aramaNormalize(arama);
+
+    const filtrelenmisListe = React.useMemo(() => {
+
+        const temizListe = Array.isArray(liste) ? liste : [];
+
+        if (!arananNorm) return temizListe;
+
+
+
+        const baslayanlar: string[] = [];
+
+        const icerenler: string[] = [];
+
+
+
+        temizListe.forEach((isim: string) => {
+
+            const norm = aramaNormalize(isim);
+
+            if (norm.startsWith(arananNorm)) baslayanlar.push(isim);
+
+            else if (norm.includes(arananNorm)) icerenler.push(isim);
+
+        });
+
+
+
+        return [...baslayanlar, ...icerenler];
+
+    }, [liste, arananNorm]);
+
+
+
+    const yazilanBuyuk = turkceBuyukHarf(arama).replace(/\s+/g, ' ').trim();
+
+    const birebirVarMi = React.useMemo(() => {
+
+        if (!arananNorm) return false;
+
+        return (Array.isArray(liste) ? liste : []).some((isim: string) => aramaNormalize(isim) === arananNorm);
+
+    }, [liste, arananNorm]);
+
+
+
+    const secimYap = (isim: string) => {
+
+        onChange(turkceBuyukHarf(isim).trim());
+
+        setArama('');
+
+        setAcik(false);
+
+    };
+
+
+
+    const yeniIsimKaydetVeSec = async () => {
+
+        if (yazilanBuyuk.length < 3 || kaydediliyor) return;
+
+        setKaydediliyor(true);
+
+        const tabloAdi = tip === 'hakem' ? 'hakemler' : 'gozlemciler';
+
+        const sonuc = await veritabaninaKisiEkle(tabloAdi, yazilanBuyuk, sehir);
+
+        onChange(yazilanBuyuk);
+
+        if (onYeniKaydedildi) onYeniKaydedildi(yazilanBuyuk);
+
+        setKaydediliyor(false);
+
+        setArama('');
+
+        setAcik(false);
+
+
+
+        if (!sonuc.basarili && sonuc.hata) {
+
+            alert(`⚠️ "${yazilanBuyuk}" rapora eklendi ancak veritabanına kalıcı yazılamadı.\n\nSebep: ${sonuc.hata}\n(Supabase SQL onarım kodunu bir kez çalıştırarak kalıcı kaydı açabilirsiniz.)`);
+
+        }
+
+    };
+
+
+
+    return (
+
+        <div ref={kapsayiciRef} className="w-full relative">
+
+            {!acik ? (
+
+                <div
+
+                    onClick={() => {
+
+                        setAcik(true);
+
+                        setTimeout(() => inputRef.current?.focus(), 40);
+
+                    }}
+
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border-2 cursor-pointer transition-colors shadow-sm ${
+
+                        isKoyu
+
+                            ? 'bg-slate-800 border-slate-600 hover:border-blue-500 text-white'
+
+                            : 'bg-slate-100 border-slate-300 hover:border-blue-500 text-slate-800'
+
+                    }`}
+
+                >
+
+                    <span className={`text-xs font-black truncate flex-1 text-left ${!temizDeger ? (isKoyu ? 'text-slate-400 font-bold' : 'text-slate-500 font-bold') : ''}`}>
+
+                        {temizDeger || `🔍 ${tip === 'hakem' ? 'Hakem' : 'Gözlemci'} seç veya ilk harfleri yaz...`}
+
+                    </span>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+
+                        {temizDeger && (
+
+                            <button
+
+                                type="button"
+
+                                onClick={(e) => {
+
+                                    e.stopPropagation();
+
+                                    onChange('');
+
+                                    setArama('');
+
+                                }}
+
+                                className="bg-red-600 hover:bg-red-700 text-white px-2 py-0.5 rounded text-[10px] font-black leading-tight"
+
+                                title="Seçimi Temizle"
+
+                            >
+
+                                ✕
+
+                            </button>
+
+                        )}
+
+                        <span className={`text-xs font-black ${isKoyu ? 'text-blue-400' : 'text-slate-500'}`}>▼</span>
+
+                    </div>
+
+                </div>
+
+            ) : (
+
+                <div className={`w-full rounded-xl border-2 overflow-hidden shadow-xl ${isKoyu ? 'bg-slate-900 border-blue-500' : 'bg-white border-blue-500'}`}>
+
+                    <div className={`flex items-center gap-1.5 p-2 border-b ${isKoyu ? 'bg-slate-950 border-slate-800' : 'bg-blue-50/60 border-slate-200'}`}>
+
+                        <span className="text-sm pl-1">🔍</span>
+
+                        <input
+
+                            ref={inputRef}
+
+                            type="text"
+
+                            value={arama}
+
+                            onChange={(e) => setArama(turkceBuyukHarf(e.target.value))}
+
+                            onKeyDown={(e) => {
+
+                                if (e.key === 'Enter') {
+
+                                    e.preventDefault();
+
+                                    if (filtrelenmisListe.length === 1) {
+
+                                        secimYap(filtrelenmisListe[0]);
+
+                                    } else if (yazilanBuyuk.length >= 3 && !birebirVarMi) {
+
+                                        yeniIsimKaydetVeSec();
+
+                                    }
+
+                                } else if (e.key === 'Escape') {
+
+                                    setAcik(false);
+
+                                    setArama('');
+
+                                }
+
+                            }}
+
+                            placeholder="İlk 2-3 harfi yazın veya aşağıdan kaydırın..."
+
+                            className={`w-full outline-none text-xs font-black px-1.5 py-1 rounded ${
+
+                                isKoyu ? 'bg-transparent text-white placeholder:text-slate-500' : 'bg-transparent text-slate-900 placeholder:text-slate-400'
+
+                            }`}
+
+                            autoFocus
+
+                        />
+
+                        {arama && (
+
+                            <button
+
+                                type="button"
+
+                                onClick={() => {
+
+                                    setArama('');
+
+                                    inputRef.current?.focus();
+
+                                }}
+
+                                className={`px-2 py-1 rounded text-[10px] font-black ${isKoyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700'}`}
+
+                            >
+
+                                SİL
+
+                            </button>
+
+                        )}
+
+                        <button
+
+                            type="button"
+
+                            onClick={() => {
+
+                                setAcik(false);
+
+                                setArama('');
+
+                            }}
+
+                            className={`px-2 py-1 rounded text-xs font-black ${isKoyu ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}
+
+                        >
+
+                            ▲
+
+                        </button>
+
+                    </div>
+
+
+
+                    {yazilanBuyuk.length >= 3 && !birebirVarMi && (
+
+                        <div className={`p-2 border-b ${isKoyu ? 'bg-emerald-950/60 border-emerald-900/60' : 'bg-emerald-50 border-emerald-200'}`}>
+
+                            <button
+
+                                type="button"
+
+                                disabled={kaydediliyor}
+
+                                onClick={yeniIsimKaydetVeSec}
+
+                                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-black text-[11px] py-2 px-3 rounded-lg shadow flex items-center justify-center gap-1.5 tracking-wide transition-colors"
+
+                            >
+
+                                <span>➕</span>
+
+                                <span>{kaydediliyor ? 'VERİTABANINA KAYDEDİLİYOR...' : `"${yazilanBuyuk}" YENİ ${tip === 'hakem' ? 'HAKEM' : 'GÖZLEMCİ'} EKLE VE SEÇ`}</span>
+
+                            </button>
+
+                        </div>
+
+                    )}
+
+
+
+                    <div className="max-h-52 overflow-y-auto overscroll-contain custom-scrollbar divide-y divide-slate-700/30">
+
+                        {filtrelenmisListe.length === 0 ? (
+
+                            <div className={`p-3 text-center text-[11px] font-bold ${isKoyu ? 'text-slate-400' : 'text-slate-500'}`}>
+
+                                {yazilanBuyuk.length < 3
+
+                                    ? 'Eşleşen kayıt yok. Yeni eklemek için tam adı yazmaya devam edin.'
+
+                                    : `"${yazilanBuyuk}" listede yok. Üstteki yeşil butonla anında ekleyebilirsiniz.`}
+
+                            </div>
+
+                        ) : (
+
+                            filtrelenmisListe.map((isim: string, idx: number) => {
+
+                                const seciliMi = aramaNormalize(isim) === aramaNormalize(temizDeger);
+
+                                return (
+
+                                    <button
+
+                                        key={`${tip}-opt-${idx}`}
+
+                                        type="button"
+
+                                        onClick={() => secimYap(isim)}
+
+                                        className={`w-full text-left px-3 py-2.5 text-xs font-black flex items-center justify-between transition-colors ${
+
+                                            seciliMi
+
+                                                ? 'bg-blue-600 text-white'
+
+                                                : isKoyu
+
+                                                ? 'text-slate-200 hover:bg-slate-800 active:bg-slate-700'
+
+                                                : 'text-slate-800 hover:bg-blue-50 active:bg-blue-100'
+
+                                        }`}
+
+                                    >
+
+                                        <span className="truncate">{isim}</span>
+
+                                        {seciliMi && <span className="text-[10px] font-black ml-2">✓ SEÇİLİ</span>}
+
+                                    </button>
+
+                                );
+
+                            })
+
+                        )}
+
+                    </div>
+
+                </div>
+
+            )}
+
+        </div>
+
+    );
+
+};
 export default function Home() {
     // --- 🔥 TUSOM AKILLI ŞEHİR RADARI (HİBRİT BEYİN) 🔥 ---
   const [aktifSehir, setAktifSehir] = useState('');
@@ -2074,57 +2720,74 @@ const [kucukHeader, setKucukHeader] = useState(false);
   };
 
         const yeniHakemleriKaydet = async (detaylar: any) => {
-            const girilenHakemler = [
-                detaylar.hakem, detaylar.y_hakem_1, detaylar.y_hakem_2, detaylar.hakem_4
-            ].map((h: any) => h ? turkceBuyukHarf(h).trim() : '').filter((h: string) => h.length > 2 && !h.includes("SEÇ") && !h.includes("YAZ"));
 
-            if (girilenHakemler.length > 0) {
-                try {
-                    // 🔥 YENİ: Sadece bu şehrin hakemleri içinde mükerrer taraması yap
-                    const { data: mevcutHakemler } = await supabase.from('hakemler').select('ad_soyad').eq('sehir', aktifSehir);
-                    const guncelListe = (mevcutHakemler || []).map((h: any) => turkceBuyukHarf(h.ad_soyad));
-                    const eklenecekler = girilenHakemler.filter((h: string) => !guncelListe.includes(h));
+            const hedefSehir = seciliKomiser?.sehir || aktifSehir || 'izmir';
 
-                    if (eklenecekler.length > 0) {
-                        const uniqueEklenecekler = Array.from(new Set(eklenecekler));
-                        // 🔥 YENİ: Veritabanına kaydederken aktifSehir mührünü zorunlu bas
-                        const insertPayload = uniqueEklenecekler.map((ad: any) => ({ ad_soyad: ad, sehir: aktifSehir, bolge: turkceBuyukHarf(aktifSehir), aktif_mi: true }));
+            const girilenHakemler = Array.from(
 
-                        const { error } = await supabase.from('hakemler').insert(insertPayload);
-                        if (!error) {
-                            setHakemListesi((prev: string[]) => {
-                                const newList = [...prev];
-                                uniqueEklenecekler.forEach((h: any) => { if (!newList.map((x: string) => turkceBuyukHarf(x)).includes(h)) newList.push(h); });
-                                return newList.sort((a: string, b: string) => a.localeCompare(b, 'tr-TR'));
-                            });
-                        }
-                    }
-                } catch (err) { console.error("Hakem kaydetme fonksiyonunda hata:", err); }
+                new Set(
+
+                    [detaylar.hakem, detaylar.y_hakem_1, detaylar.y_hakem_2, detaylar.hakem_4]
+
+                        .map((h: any) => temizHakem(h))
+
+                        .filter((h: string) => h.length > 2 && h !== 'YENI_KAYIT' && !h.includes('SEÇ') && !h.includes('YAZ'))
+
+                )
+
+            );
+
+
+
+            for (const ad of girilenHakemler) {
+
+                const sonuc = await veritabaninaKisiEkle('hakemler', ad, hedefSehir);
+
+                if (sonuc.isim) {
+
+                    setHakemListesi((prev: string[]) => {
+
+                        if (prev.some((x: string) => aramaNormalize(x) === aramaNormalize(sonuc.isim))) return prev;
+
+                        return [...prev, sonuc.isim].sort((a: string, b: string) => a.localeCompare(b, 'tr-TR'));
+
+                    });
+
+                }
+
             }
+
         };
+
+
 
         const yeniGozlemciyiKaydet = async (detaylar: any) => {
-            const girilenGozlemci = detaylar.gozlemci ? turkceBuyukHarf(detaylar.gozlemci).trim() : '';
-            if (girilenGozlemci.length > 2 && !girilenGozlemci.includes("SEÇ") && !girilenGozlemci.includes("YAZ")) {
-                try {
-                    // 🔥 YENİ: Sadece bu şehrin gözlemcileri içinde mükerrer taraması yap
-                    const { data: mevcutGozlemciler } = await supabase.from('gozlemciler').select('ad_soyad').eq('sehir', aktifSehir);
-                    const guncelListe = (mevcutGozlemciler || []).map((g: any) => turkceBuyukHarf(g.ad_soyad));
 
-                    if (!guncelListe.includes(girilenGozlemci)) {
-                        // 🔥 YENİ: Veritabanına kaydederken aktifSehir mührünü zorunlu bas
-                        const { error } = await supabase.from('gozlemciler').insert([{ ad_soyad: girilenGozlemci, sehir: aktifSehir, bolge: turkceBuyukHarf(aktifSehir), aktif_mi: true }]);
-                        if (!error) {
-                            setGozlemciListesi((prev: string[]) => {
-                                const newList = [...prev, girilenGozlemci];
-                                return newList.sort((a: string, b: string) => a.localeCompare(b, 'tr-TR'));
-                            });
-                        }
-                    }
-                } catch (err) { console.error("Gözlemci kaydetme hatası:", err); }
+            const hedefSehir = seciliKomiser?.sehir || aktifSehir || 'izmir';
+
+            const girilenGozlemci = temizHakem(detaylar.gozlemci);
+
+            if (girilenGozlemci.length > 2 && girilenGozlemci !== 'YENI_KAYIT' && !girilenGozlemci.includes('SEÇ') && !girilenGozlemci.includes('YAZ')) {
+
+                const sonuc = await veritabaninaKisiEkle('gozlemciler', girilenGozlemci, hedefSehir);
+
+                if (sonuc.isim) {
+
+                    setGozlemciListesi((prev: string[]) => {
+
+                        if (prev.some((x: string) => aramaNormalize(x) === aramaNormalize(sonuc.isim))) return prev;
+
+                        return [...prev, sonuc.isim].sort((a: string, b: string) => a.localeCompare(b, 'tr-TR'));
+
+                    });
+
+                }
+
             }
+
         };
-        // 🔥 SİSTEMİN KALBİ (VE YENİ KIRMIZI ÇİZGİLER - GÜVENLİK DUVARI) 🔥
+
+               // 🔥 SİSTEMİN KALBİ (VE YENİ KIRMIZI ÇİZGİLER - GÜVENLİK DUVARI) 🔥
         const skorRaporunuGonder = async (macId: number, kayitTuru: 'hizli' | 'detayli') => {
             const islemYapilanMac = komiserMaclari.find((m: any) => m.id === macId);
             if (!islemYapilanMac) return;
@@ -3779,25 +4442,55 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                                         <div className={`transition-all ${macDurumu === '' ? 'opacity-50 pointer-events-none' : ''}`}>
                                                             {!onizlemeModu ? (
                                                                 (() => {
-                                                                    const renderKaranlikHakemSecici = (tip: 'hakem' | 'gozlemci', alan: string, deger: string) => {
-                                                                        const liste = tip === 'hakem' ? hakemListesi : gozlemciListesi;
-                                                                        const elleGirModu = deger === 'YENI_KAYIT' || (deger && !liste.includes(deger));
-                                                                        if (elleGirModu) {
-                                                                            return (
-                                                                                <div className="flex gap-1 w-full items-center">
-                                                                                    <input type="text" value={deger === 'YENI_KAYIT' ? '' : deger} onChange={(e) => raporDetayGuncelle(alan, turkceBuyukHarf(e.target.value))} placeholder="İsim yazınız..." className="w-full text-center outline-none bg-slate-800 border-2 border-slate-600 text-white py-2 font-black rounded shadow-inner text-xs" autoFocus />
-                                                                                    <button type="button" onClick={() => raporDetayGuncelle(alan, '')} className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded text-xs font-bold shadow-sm">✕</button>
-                                                                                </div>
-                                                                            );
-                                                                        }
-                                                                        return (
-                                                                            <select value={deger || ''} onChange={(e) => raporDetayGuncelle(alan, e.target.value)} className="w-full text-center outline-none bg-slate-800 border-2 border-slate-600 text-white py-2 font-black rounded text-xs cursor-pointer shadow-sm focus:border-blue-500 transition-colors">
-                                                                                <option value="" disabled>-- SEÇ --</option>
-                                                                                <option value="YENI_KAYIT">✍️ LİSTEDE YOK (ELLE GİR)</option>
-                                                                                {liste.map((l: string, i: number) => <option key={i} value={l}>{l}</option>)}
-                                                                            </select>
-                                                                        );
-                                                                    };
+                                                                                                                                        const renderKaranlikHakemSecici = (tip: 'hakem' | 'gozlemci', alan: string, deger: string) => (
+
+                                                                        <AkilliKisiSecici
+
+                                                                            tip={tip}
+
+                                                                            deger={deger || ''}
+
+                                                                            liste={tip === 'hakem' ? hakemListesi : gozlemciListesi}
+
+                                                                            sehir={seciliKomiser?.sehir || aktifSehir || 'izmir'}
+
+                                                                            tema="koyu"
+
+                                                                            onChange={(yeniDeger) => raporDetayGuncelle(alan, yeniDeger)}
+
+                                                                            onYeniKaydedildi={(yeniIsim) => {
+
+                                                                                if (tip === 'hakem') {
+
+                                                                                    setHakemListesi((prev: string[]) =>
+
+                                                                                        prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
+
+                                                                                            ? prev
+
+                                                                                            : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
+
+                                                                                    );
+
+                                                                                } else {
+
+                                                                                    setGozlemciListesi((prev: string[]) =>
+
+                                                                                        prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
+
+                                                                                            ? prev
+
+                                                                                            : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
+
+                                                                                    );
+
+                                                                                }
+
+                                                                            }}
+
+                                                                        />
+
+                                                                    );
 
                                                                     return (
                                                                         <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 md:p-6 shadow-2xl relative overflow-hidden animate-fade-in-down mt-4">
@@ -4751,40 +5444,68 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                 </div>
 
                                 {(() => {
-                                    // 🔥 AKILLI HAKEM VE GÖZLEMCİ SEÇİCİ MOTORU (FOCUS ÇALMAYAN DÜZ FONKSİYON) 🔥
-                                    const renderHakemSecici = (tip: 'hakem'|'gozlemci', alan: string, label: string) => {
-                                        const liste = tip === 'hakem' ? hakemListesi : gozlemciListesi;
+                                                                      const renderHakemSecici = (tip: 'hakem' | 'gozlemci', alan: string, label: string) => {
+
                                         // @ts-ignore
-                                        const deger = macOnuForm[alan];
-                                        const elleGirModu = deger === 'YENI_KAYIT' || (Boolean(deger) && !liste.includes(deger));
+
+                                        const deger = macOnuForm[alan] || '';
 
                                         return (
+
                                             <div key={alan}>
+
                                                 <label className="block text-[10px] md:text-xs font-bold text-slate-600 mb-1 uppercase tracking-wider">{label}</label>
-                                                {elleGirModu ? (
-                                                    <div className="flex gap-1 w-full items-center">
-                                                        <input 
-                                                            type="text" 
-                                                            value={deger === 'YENI_KAYIT' ? '' : deger} 
-                                                            onChange={e => setMacOnuForm({...macOnuForm, [alan]: turkceBuyukHarf(e.target.value)})} 
-                                                            className="w-full bg-yellow-50 border border-slate-300 text-slate-800 font-bold px-3 py-2.5 rounded-lg focus:border-blue-500 focus:outline-none uppercase text-xs shadow-inner" 
-                                                            placeholder="İSİM YAZINIZ..." 
-                                                        />
-                                                        <button type="button" onClick={() => setMacOnuForm({...macOnuForm, [alan]: ''})} className="bg-red-500 hover:bg-red-600 text-white px-3 py-2.5 rounded-lg text-xs font-bold shadow-sm">✕</button>
-                                                    </div>
-                                                ) : (
-                                                    <select 
-                                                        value={deger || ''} 
-                                                        onChange={e => setMacOnuForm({...macOnuForm, [alan]: e.target.value})} 
-                                                        className="w-full bg-slate-100 border border-slate-300 text-slate-800 font-bold px-3 py-2.5 rounded-lg focus:border-blue-500 focus:outline-none uppercase text-xs cursor-pointer shadow-sm transition-colors"
-                                                    >
-                                                        <option value="" disabled>-- LÜTFEN SEÇİNİZ --</option>
-                                                        <option value="YENI_KAYIT">✍️ LİSTEDE YOK (ELLE GİR)</option>
-                                                        {liste.map((l: string, i: number) => <option key={i} value={l}>{l}</option>)}
-                                                    </select>
-                                                )}
+
+                                                <AkilliKisiSecici
+
+                                                    tip={tip}
+
+                                                    deger={deger}
+
+                                                    liste={tip === 'hakem' ? hakemListesi : gozlemciListesi}
+
+                                                    sehir={seciliKomiser?.sehir || aktifSehir || 'izmir'}
+
+                                                    tema="acik"
+
+                                                    onChange={(yeniDeger) => setMacOnuForm({ ...macOnuForm, [alan]: yeniDeger })}
+
+                                                    onYeniKaydedildi={(yeniIsim) => {
+
+                                                        if (tip === 'hakem') {
+
+                                                            setHakemListesi((prev: string[]) =>
+
+                                                                prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
+
+                                                                    ? prev
+
+                                                                    : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
+
+                                                            );
+
+                                                        } else {
+
+                                                            setGozlemciListesi((prev: string[]) =>
+
+                                                                prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
+
+                                                                    ? prev
+
+                                                                    : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
+
+                                                            );
+
+                                                        }
+
+                                                    }}
+
+                                                />
+
                                             </div>
+
                                         );
+
                                     };
 
                                     return (
