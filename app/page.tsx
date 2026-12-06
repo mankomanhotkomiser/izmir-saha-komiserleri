@@ -1,6 +1,7 @@
 "use client"
 import imageCompression from 'browser-image-compression';
 import React, { useState, useEffect, Fragment } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../lib/supabase'
 import { toPng } from 'html-to-image'
 import RehberModal from '../components/RehberModal'
@@ -692,459 +693,307 @@ const veritabaninaKisiEkle = async (
 
 
 
-// 🔥 HEM YAZARAK FİLTRELENEN HEM KAYDIRMALI AKILLI HAKEM / GÖZLEMCİ SEÇİCİ 🔥
-
+// 🔥 TAM EKRAN SİYAH KLAVYE DOSTU AKILLI HAKEM / GÖZLEMCİ SEÇİCİ 🔥
 interface AkilliKisiSeciciProps {
-
     tip: 'hakem' | 'gozlemci';
-
     deger: string;
-
     liste: string[];
-
     sehir: string;
-
     tema?: 'koyu' | 'acik';
-
     onChange: (yeniDeger: string) => void;
-
     onYeniKaydedildi?: (yeniIsim: string) => void;
-
 }
 
-
-
 const AkilliKisiSecici = ({
-
     tip,
-
     deger,
-
     liste,
-
     sehir,
-
     tema = 'koyu',
-
     onChange,
-
     onYeniKaydedildi
-
 }: AkilliKisiSeciciProps) => {
-
     const [acik, setAcik] = useState(false);
-
     const [arama, setArama] = useState('');
-
     const [kaydediliyor, setKaydediliyor] = useState(false);
-
-    const kapsayiciRef = React.useRef<HTMLDivElement>(null);
-
+    const [vpBoyut, setVpBoyut] = useState<{ top: number; height: number } | null>(null);
     const inputRef = React.useRef<HTMLInputElement>(null);
-
-
+    const listeRef = React.useRef<HTMLDivElement>(null);
 
     const temizDeger = (!deger || deger === 'YENI_KAYIT') ? '' : deger;
-
     const isKoyu = tema === 'koyu';
+    const rolEtiketi = tip === 'hakem' ? 'HAKEM' : 'GÖZLEMCİ';
 
-
-
+    // Mobil klavye açıldığında görünür ekran yüksekliğini milimetrik takip et
     useEffect(() => {
+        if (!acik || typeof window === 'undefined') return;
 
-        const disariTiklandi = (e: MouseEvent | TouchEvent) => {
+        const oncekiOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
 
-            if (kapsayiciRef.current && !kapsayiciRef.current.contains(e.target as Node)) {
-
-                setAcik(false);
-
-                setArama('');
-
+        const guncelleViewport = () => {
+            const vv = window.visualViewport;
+            if (vv) {
+                setVpBoyut({ top: vv.offsetTop, height: vv.height });
+            } else {
+                setVpBoyut({ top: 0, height: window.innerHeight });
             }
-
         };
 
-        if (acik) {
-
-            document.addEventListener('mousedown', disariTiklandi);
-
-            document.addEventListener('touchstart', disariTiklandi);
-
+        guncelleViewport();
+        const vv = window.visualViewport;
+        if (vv) {
+            vv.addEventListener('resize', guncelleViewport);
+            vv.addEventListener('scroll', guncelleViewport);
         }
+        window.addEventListener('resize', guncelleViewport);
+
+        const focusTimer = setTimeout(() => {
+            inputRef.current?.focus();
+        }, 60);
 
         return () => {
-
-            document.removeEventListener('mousedown', disariTiklandi);
-
-            document.removeEventListener('touchstart', disariTiklandi);
-
+            clearTimeout(focusTimer);
+            document.body.style.overflow = oncekiOverflow;
+            if (vv) {
+                vv.removeEventListener('resize', guncelleViewport);
+                vv.removeEventListener('scroll', guncelleViewport);
+            }
+            window.removeEventListener('resize', guncelleViewport);
         };
-
     }, [acik]);
 
-
-
     const arananNorm = aramaNormalize(arama);
-
     const filtrelenmisListe = React.useMemo(() => {
-
-        const temizListe = Array.isArray(liste) ? liste : [];
-
+        const temizListe = [...(Array.isArray(liste) ? liste : [])].sort((a, b) =>
+            String(a || '').localeCompare(String(b || ''), 'tr-TR')
+        );
         if (!arananNorm) return temizListe;
 
-
-
         const baslayanlar: string[] = [];
-
         const icerenler: string[] = [];
 
-
-
         temizListe.forEach((isim: string) => {
-
             const norm = aramaNormalize(isim);
-
             if (norm.startsWith(arananNorm)) baslayanlar.push(isim);
-
             else if (norm.includes(arananNorm)) icerenler.push(isim);
-
         });
 
-
-
         return [...baslayanlar, ...icerenler];
-
     }, [liste, arananNorm]);
 
-
+    useEffect(() => {
+        if (listeRef.current) {
+            listeRef.current.scrollTop = 0;
+        }
+    }, [arananNorm]);
 
     const yazilanBuyuk = turkceBuyukHarf(arama).replace(/\s+/g, ' ').trim();
-
     const birebirVarMi = React.useMemo(() => {
-
         if (!arananNorm) return false;
-
         return (Array.isArray(liste) ? liste : []).some((isim: string) => aramaNormalize(isim) === arananNorm);
-
     }, [liste, arananNorm]);
 
-
+    const kapat = () => {
+        setAcik(false);
+        setArama('');
+    };
 
     const secimYap = (isim: string) => {
-
         onChange(turkceBuyukHarf(isim).trim());
-
-        setArama('');
-
-        setAcik(false);
-
+        kapat();
     };
-
-
 
     const yeniIsimKaydetVeSec = async () => {
-
         if (yazilanBuyuk.length < 3 || kaydediliyor) return;
-
         setKaydediliyor(true);
-
         const tabloAdi = tip === 'hakem' ? 'hakemler' : 'gozlemciler';
-
         const sonuc = await veritabaninaKisiEkle(tabloAdi, yazilanBuyuk, sehir);
-
         onChange(yazilanBuyuk);
-
         if (onYeniKaydedildi) onYeniKaydedildi(yazilanBuyuk);
-
         setKaydediliyor(false);
-
-        setArama('');
-
-        setAcik(false);
-
-
+        kapat();
 
         if (!sonuc.basarili && sonuc.hata) {
-
-            alert(`⚠️ "${yazilanBuyuk}" rapora eklendi ancak veritabanına kalıcı yazılamadı.\n\nSebep: ${sonuc.hata}\n(Supabase SQL onarım kodunu bir kez çalıştırarak kalıcı kaydı açabilirsiniz.)`);
-
+            alert(`⚠️ "${yazilanBuyuk}" rapora eklendi ancak veritabanına kalıcı yazılamadı.\n\nSebep: ${sonuc.hata}`);
         }
-
     };
 
-
-
     return (
-
-        <div ref={kapsayiciRef} className="w-full relative">
-
-            {!acik ? (
-
-                <div
-
-                    onClick={() => {
-
-                        setAcik(true);
-
-                        setTimeout(() => inputRef.current?.focus(), 40);
-
-                    }}
-
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border-2 cursor-pointer transition-colors shadow-sm ${
-
-                        isKoyu
-
-                            ? 'bg-slate-800 border-slate-600 hover:border-blue-500 text-white'
-
-                            : 'bg-slate-100 border-slate-300 hover:border-blue-500 text-slate-800'
-
-                    }`}
-
-                >
-
-                    <span className={`text-xs font-black truncate flex-1 text-left ${!temizDeger ? (isKoyu ? 'text-slate-400 font-bold' : 'text-slate-500 font-bold') : ''}`}>
-
-                        {temizDeger || `🔍 ${tip === 'hakem' ? 'Hakem' : 'Gözlemci'} seç veya ilk harfleri yaz...`}
-
-                    </span>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-
-                        {temizDeger && (
-
-                            <button
-
-                                type="button"
-
-                                onClick={(e) => {
-
-                                    e.stopPropagation();
-
-                                    onChange('');
-
-                                    setArama('');
-
-                                }}
-
-                                className="bg-red-600 hover:bg-red-700 text-white px-2 py-0.5 rounded text-[10px] font-black leading-tight"
-
-                                title="Seçimi Temizle"
-
-                            >
-
-                                ✕
-
-                            </button>
-
-                        )}
-
-                        <span className={`text-xs font-black ${isKoyu ? 'text-blue-400' : 'text-slate-500'}`}>▼</span>
-
-                    </div>
-
-                </div>
-
-            ) : (
-
-                <div className={`w-full rounded-xl border-2 overflow-hidden shadow-xl ${isKoyu ? 'bg-slate-900 border-blue-500' : 'bg-white border-blue-500'}`}>
-
-                    <div className={`flex items-center gap-1.5 p-2 border-b ${isKoyu ? 'bg-slate-950 border-slate-800' : 'bg-blue-50/60 border-slate-200'}`}>
-
-                        <span className="text-sm pl-1">🔍</span>
-
-                        <input
-
-                            ref={inputRef}
-
-                            type="text"
-
-                            value={arama}
-
-                            onChange={(e) => setArama(turkceBuyukHarf(e.target.value))}
-
-                            onKeyDown={(e) => {
-
-                                if (e.key === 'Enter') {
-
-                                    e.preventDefault();
-
-                                    if (filtrelenmisListe.length === 1) {
-
-                                        secimYap(filtrelenmisListe[0]);
-
-                                    } else if (yazilanBuyuk.length >= 3 && !birebirVarMi) {
-
-                                        yeniIsimKaydetVeSec();
-
-                                    }
-
-                                } else if (e.key === 'Escape') {
-
-                                    setAcik(false);
-
-                                    setArama('');
-
-                                }
-
-                            }}
-
-                            placeholder="İlk 2-3 harfi yazın veya aşağıdan kaydırın..."
-
-                            className={`w-full outline-none text-xs font-black px-1.5 py-1 rounded ${
-
-                                isKoyu ? 'bg-transparent text-white placeholder:text-slate-500' : 'bg-transparent text-slate-900 placeholder:text-slate-400'
-
-                            }`}
-
-                            autoFocus
-
-                        />
-
-                        {arama && (
-
-                            <button
-
-                                type="button"
-
-                                onClick={() => {
-
-                                    setArama('');
-
-                                    inputRef.current?.focus();
-
-                                }}
-
-                                className={`px-2 py-1 rounded text-[10px] font-black ${isKoyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-200 text-slate-700'}`}
-
-                            >
-
-                                SİL
-
-                            </button>
-
-                        )}
-
+        <div className="w-full">
+            <div
+                onClick={() => setAcik(true)}
+                className={`w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-xl border-2 cursor-pointer transition-colors shadow-sm ${
+                    isKoyu
+                        ? 'bg-slate-800 border-slate-600 hover:border-blue-500 text-white'
+                        : 'bg-slate-100 border-slate-300 hover:border-blue-500 text-slate-800'
+                }`}
+            >
+                <span className={`text-xs font-black truncate flex-1 text-left ${!temizDeger ? (isKoyu ? 'text-slate-400 font-bold' : 'text-slate-500 font-bold') : ''}`}>
+                    {temizDeger || `🔍 ${rolEtiketi} SEÇMEK İÇİN DOKUNUN...`}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                    {temizDeger && (
                         <button
-
                             type="button"
-
-                            onClick={() => {
-
-                                setAcik(false);
-
-                                setArama('');
-
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onChange('');
                             }}
-
-                            className={`px-2 py-1 rounded text-xs font-black ${isKoyu ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}
-
+                            className="bg-red-600 hover:bg-red-700 text-white px-2 py-0.5 rounded text-[10px] font-black leading-tight"
+                            title="Seçimi Temizle"
                         >
-
-                            ▲
-
+                            ✕
                         </button>
+                    )}
+                    <span className={`text-xs font-black px-1.5 py-0.5 rounded ${isKoyu ? 'bg-slate-700 text-blue-400' : 'bg-slate-200 text-slate-700'}`}>SEÇ</span>
+                </div>
+            </div>
 
+            {acik && typeof document !== 'undefined' && createPortal(
+                <div
+                    style={
+                        vpBoyut
+                            ? { top: `${vpBoyut.top}px`, height: `${vpBoyut.height}px` }
+                            : { top: 0, height: '100dvh' }
+                    }
+                    className="fixed left-0 right-0 z-[99999] bg-black flex flex-col w-full overflow-hidden font-sans select-none"
+                >
+                    {/* 1. EN ÜST KOYU BAŞLIK ŞERİDİ */}
+                    <div className="shrink-0 bg-slate-950 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm">{tip === 'hakem' ? '⚖️' : '👁️'}</span>
+                            <span className="text-white font-black text-xs md:text-sm tracking-widest uppercase truncate">
+                                {rolEtiketi} SEÇİM EKRANI
+                            </span>
+                            <span className="bg-blue-900/60 text-blue-300 border border-blue-700/60 text-[10px] font-black px-2 py-0.5 rounded-full shrink-0">
+                                {filtrelenmisListe.length} İSİM
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={kapat}
+                            className="bg-red-600 hover:bg-red-700 active:scale-95 text-white font-black text-xs px-3.5 py-1.5 rounded-lg tracking-wider shadow shrink-0"
+                        >
+                            ✕ KAPAT
+                        </button>
                     </div>
 
-
-
-                    {yazilanBuyuk.length >= 3 && !birebirVarMi && (
-
-                        <div className={`p-2 border-b ${isKoyu ? 'bg-emerald-950/60 border-emerald-900/60' : 'bg-emerald-50 border-emerald-200'}`}>
-
-                            <button
-
-                                type="button"
-
-                                disabled={kaydediliyor}
-
-                                onClick={yeniIsimKaydetVeSec}
-
-                                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-black text-[11px] py-2 px-3 rounded-lg shadow flex items-center justify-center gap-1.5 tracking-wide transition-colors"
-
-                            >
-
-                                <span>➕</span>
-
-                                <span>{kaydediliyor ? 'VERİTABANINA KAYDEDİLİYOR...' : `"${yazilanBuyuk}" YENİ ${tip === 'hakem' ? 'HAKEM' : 'GÖZLEMCİ'} EKLE VE SEÇ`}</span>
-
-                            </button>
-
-                        </div>
-
-                    )}
-
-
-
-                    <div className="max-h-52 overflow-y-auto overscroll-contain custom-scrollbar divide-y divide-slate-700/30">
+                    {/* 2. ÜSTTE A'DAN Z'YE TAM SATIR İSİM LİSTESİ (İLK 3-5 İSİM NET GÖRÜNÜR VE KAYAR) */}
+                    <div
+                        ref={listeRef}
+                        className="flex-1 overflow-y-auto overscroll-contain bg-slate-950 divide-y divide-slate-800/90"
+                    >
+                        {yazilanBuyuk.length >= 3 && !birebirVarMi && (
+                            <div className="p-2.5 bg-emerald-950/70 border-b border-emerald-700/60 sticky top-0 z-10 backdrop-blur-sm">
+                                <button
+                                    type="button"
+                                    disabled={kaydediliyor}
+                                    onClick={yeniIsimKaydetVeSec}
+                                    className="w-full bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs md:text-sm py-3 px-4 rounded-xl shadow-lg flex items-center justify-between gap-2 tracking-wide"
+                                >
+                                    <span className="truncate">➕ &quot;{yazilanBuyuk}&quot; YENİ {rolEtiketi} EKLE</span>
+                                    <span className="bg-emerald-800 px-2.5 py-1 rounded text-[10px] shrink-0">
+                                        {kaydediliyor ? 'KAYDEDİLİYOR...' : 'KAYDET VE SEÇ'}
+                                    </span>
+                                </button>
+                            </div>
+                        )}
 
                         {filtrelenmisListe.length === 0 ? (
-
-                            <div className={`p-3 text-center text-[11px] font-bold ${isKoyu ? 'text-slate-400' : 'text-slate-500'}`}>
-
+                            <div className="px-4 py-8 text-center text-slate-400 text-xs font-bold">
                                 {yazilanBuyuk.length < 3
-
-                                    ? 'Eşleşen kayıt yok. Yeni eklemek için tam adı yazmaya devam edin.'
-
-                                    : `"${yazilanBuyuk}" listede yok. Üstteki yeşil butonla anında ekleyebilirsiniz.`}
-
+                                    ? 'Eşleşen isim bulunamadı. Yeni eklemek için en az 3 harf yazın.'
+                                    : `"${yazilanBuyuk}" listede yok. Üstteki yeşil satıra dokunarak kaydedip seçebilirsiniz.`}
                             </div>
-
                         ) : (
-
                             filtrelenmisListe.map((isim: string, idx: number) => {
-
                                 const seciliMi = aramaNormalize(isim) === aramaNormalize(temizDeger);
-
                                 return (
-
                                     <button
-
-                                        key={`${tip}-opt-${idx}`}
-
+                                        key={`${tip}-full-${idx}`}
                                         type="button"
-
                                         onClick={() => secimYap(isim)}
-
-                                        className={`w-full text-left px-3 py-2.5 text-xs font-black flex items-center justify-between transition-colors ${
-
+                                        className={`w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 transition-colors ${
                                             seciliMi
-
                                                 ? 'bg-blue-600 text-white'
-
-                                                : isKoyu
-
-                                                ? 'text-slate-200 hover:bg-slate-800 active:bg-slate-700'
-
-                                                : 'text-slate-800 hover:bg-blue-50 active:bg-blue-100'
-
+                                                : 'bg-slate-950 text-white hover:bg-slate-900 active:bg-blue-900/50'
                                         }`}
-
                                     >
-
-                                        <span className="truncate">{isim}</span>
-
-                                        {seciliMi && <span className="text-[10px] font-black ml-2">✓ SEÇİLİ</span>}
-
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <span className={`text-[11px] font-mono font-bold w-6 text-right shrink-0 ${seciliMi ? 'text-blue-100' : 'text-slate-500'}`}>
+                                                {idx + 1}.
+                                            </span>
+                                            <span className="text-sm md:text-base font-black tracking-wide truncate">
+                                                {isim}
+                                            </span>
+                                        </div>
+                                        <span className={`text-[10px] font-black px-2.5 py-1 rounded shrink-0 ${
+                                            seciliMi
+                                                ? 'bg-white text-blue-700'
+                                                : 'bg-slate-800 text-blue-400 border border-slate-700'
+                                        }`}>
+                                            {seciliMi ? '✓ SEÇİLİ' : 'SEÇ ›'}
+                                        </span>
                                     </button>
-
                                 );
-
                             })
-
                         )}
-
                     </div>
 
-                </div>
-
+                    {/* 3. KLAVYENİN HEMEN ÜSTÜNDE SOLDAN SAĞA TAM KAPLAYAN YAZMA YERİ */}
+                    <div className="shrink-0 w-full bg-slate-900 border-t-2 border-blue-500 p-2.5 shadow-[0_-10px_30px_rgba(0,0,0,0.8)]">
+                        <div className="w-full flex items-center gap-2 bg-slate-950 border-2 border-blue-400 rounded-xl px-3 py-2.5">
+                            <span className="text-base shrink-0">🔍</span>
+                            <input
+                                ref={inputRef}
+                                type="text"
+                                name={`tusom_${tip}_arama`}
+                                autoComplete="off"
+                                autoCorrect="off"
+                                autoCapitalize="characters"
+                                spellCheck={false}
+                                value={arama}
+                                onChange={(e) => setArama(turkceBuyukHarf(e.target.value))}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        if (filtrelenmisListe.length === 1) {
+                                            secimYap(filtrelenmisListe[0]);
+                                        } else if (yazilanBuyuk.length >= 3 && !birebirVarMi) {
+                                            yeniIsimKaydetVeSec();
+                                        }
+                                    } else if (e.key === 'Escape') {
+                                        kapat();
+                                    }
+                                }}
+                                placeholder={`${rolEtiketi} adı yazın (Örn: ABD...)`}
+                                className="w-full bg-transparent text-white text-base font-black outline-none placeholder:text-slate-500 placeholder:font-bold"
+                            />
+                            {arama && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setArama('');
+                                        inputRef.current?.focus();
+                                    }}
+                                    className="bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-black shrink-0"
+                                >
+                                    TEMİZLE
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>,
+                document.body
             )}
-
         </div>
-
     );
-
 };
+
+
+
+
 export default function Home() {
     // --- 🔥 TUSOM AKILLI ŞEHİR RADARI (HİBRİT BEYİN) 🔥 ---
   const [aktifSehir, setAktifSehir] = useState('');
