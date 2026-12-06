@@ -708,14 +708,11 @@ const AkilliKisiSecici = ({
     tip,
     deger,
     liste,
-    sehir,
     tema = 'koyu',
-    onChange,
-    onYeniKaydedildi
+    onChange
 }: AkilliKisiSeciciProps) => {
     const [acik, setAcik] = useState(false);
     const [arama, setArama] = useState('');
-    const [kaydediliyor, setKaydediliyor] = useState(false);
     const [vpBoyut, setVpBoyut] = useState<{ top: number; height: number } | null>(null);
     const inputRef = React.useRef<HTMLInputElement>(null);
     const listeRef = React.useRef<HTMLDivElement>(null);
@@ -799,24 +796,10 @@ const AkilliKisiSecici = ({
         setArama('');
     };
 
+    // SADECE FORMA SEÇER (Veritabanına kayıt yalnızca Rapor veya Maç Önü kaydedildiğinde yapılır)
     const secimYap = (isim: string) => {
-        onChange(turkceBuyukHarf(isim).trim());
+        onChange(turkceBuyukHarf(isim).replace(/\s+/g, ' ').trim());
         kapat();
-    };
-
-    const yeniIsimKaydetVeSec = async () => {
-        if (yazilanBuyuk.length < 3 || kaydediliyor) return;
-        setKaydediliyor(true);
-        const tabloAdi = tip === 'hakem' ? 'hakemler' : 'gozlemciler';
-        const sonuc = await veritabaninaKisiEkle(tabloAdi, yazilanBuyuk, sehir);
-        onChange(yazilanBuyuk);
-        if (onYeniKaydedildi) onYeniKaydedildi(yazilanBuyuk);
-        setKaydediliyor(false);
-        kapat();
-
-        if (!sonuc.basarili && sonuc.hata) {
-            alert(`⚠️ "${yazilanBuyuk}" rapora eklendi ancak veritabanına kalıcı yazılamadı.\n\nSebep: ${sonuc.hata}`);
-        }
     };
 
     return (
@@ -879,22 +862,21 @@ const AkilliKisiSecici = ({
                         </button>
                     </div>
 
-                    {/* 2. ÜSTTE A'DAN Z'YE TAM SATIR İSİM LİSTESİ (İLK 3-5 İSİM NET GÖRÜNÜR VE KAYAR) */}
+                    {/* 2. ÜSTTE A'DAN Z'YE TAM SATIR İSİM LİSTESİ */}
                     <div
                         ref={listeRef}
                         className="flex-1 overflow-y-auto overscroll-contain bg-slate-950 divide-y divide-slate-800/90"
                     >
                         {yazilanBuyuk.length >= 3 && !birebirVarMi && (
-                            <div className="p-2.5 bg-emerald-950/70 border-b border-emerald-700/60 sticky top-0 z-10 backdrop-blur-sm">
+                            <div className="p-2.5 bg-slate-900 border-b border-blue-700/60 sticky top-0 z-10">
                                 <button
                                     type="button"
-                                    disabled={kaydediliyor}
-                                    onClick={yeniIsimKaydetVeSec}
-                                    className="w-full bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs md:text-sm py-3 px-4 rounded-xl shadow-lg flex items-center justify-between gap-2 tracking-wide"
+                                    onClick={() => secimYap(yazilanBuyuk)}
+                                    className="w-full bg-blue-700 hover:bg-blue-600 active:bg-blue-800 text-white font-black text-xs md:text-sm py-3 px-4 rounded-xl shadow-lg flex items-center justify-between gap-2 tracking-wide"
                                 >
-                                    <span className="truncate">➕ &quot;{yazilanBuyuk}&quot; YENİ {rolEtiketi} EKLE</span>
-                                    <span className="bg-emerald-800 px-2.5 py-1 rounded text-[10px] shrink-0">
-                                        {kaydediliyor ? 'KAYDEDİLİYOR...' : 'KAYDET VE SEÇ'}
+                                    <span className="truncate">✍️ &quot;{yazilanBuyuk}&quot;</span>
+                                    <span className="bg-white text-blue-800 px-3 py-1 rounded text-[11px] font-black shrink-0">
+                                        SEÇ ›
                                     </span>
                                 </button>
                             </div>
@@ -903,8 +885,8 @@ const AkilliKisiSecici = ({
                         {filtrelenmisListe.length === 0 ? (
                             <div className="px-4 py-8 text-center text-slate-400 text-xs font-bold">
                                 {yazilanBuyuk.length < 3
-                                    ? 'Eşleşen isim bulunamadı. Yeni eklemek için en az 3 harf yazın.'
-                                    : `"${yazilanBuyuk}" listede yok. Üstteki yeşil satıra dokunarak kaydedip seçebilirsiniz.`}
+                                    ? 'Eşleşen isim bulunamadı. Listede olmayan ismi seçmek için tam adı yazmaya devam edin.'
+                                    : `"${yazilanBuyuk}" listede yok. Tam adı yazdıktan sonra üstteki "SEÇ ›" satırına dokunabilirsiniz.`}
                             </div>
                         ) : (
                             filtrelenmisListe.map((isim: string, idx: number) => {
@@ -961,13 +943,13 @@ const AkilliKisiSecici = ({
                                         if (filtrelenmisListe.length === 1) {
                                             secimYap(filtrelenmisListe[0]);
                                         } else if (yazilanBuyuk.length >= 3 && !birebirVarMi) {
-                                            yeniIsimKaydetVeSec();
+                                            secimYap(yazilanBuyuk);
                                         }
                                     } else if (e.key === 'Escape') {
                                         kapat();
                                     }
                                 }}
-                                placeholder={`${rolEtiketi} adı yazın (Örn: ABD...)`}
+                                placeholder={`${rolEtiketi} adı soyadı yazın...`}
                                 className="w-full bg-transparent text-white text-base font-black outline-none placeholder:text-slate-500 placeholder:font-bold"
                             />
                             {arama && (
@@ -1399,38 +1381,34 @@ const [kucukHeader, setKucukHeader] = useState(false);
           const { error } = await supabase.from('musabakalar').update(payload).eq('id', macOnuAcikMac.id);
           if (error) throw error;
 
-          // 🔥 YENİ GİRİLEN ADAY HAKEMLERİ ANINDA VERİTABANINA VE LİSTEYE EKLE 🔥
-          const girilenHakemler = [
-              guncelDetay.hakem, guncelDetay.y_hakem_1, guncelDetay.y_hakem_2, guncelDetay.hakem_4
-          ].filter((h: string) => h && h.length > 2 && !h.includes("SEÇ") && !h.includes("YAZ"));
+          // 🔥 SADECE KAYDET BUTONUNA BASILDIĞINDA YENİ HAKEM VE GÖZLEMCİYİ VERİTABANINA İŞLE 🔥
+          const hedefSehir = seciliKomiser?.sehir || aktifSehir || 'izmir';
+          const girilenHakemler = Array.from(
+              new Set(
+                  [guncelDetay.hakem, guncelDetay.y_hakem_1, guncelDetay.y_hakem_2, guncelDetay.hakem_4]
+                      .map((h: any) => temizHakem(h))
+                      .filter((h: string) => h.length > 2 && h !== 'YENI_KAYIT' && !h.includes('SEÇ') && !h.includes('YAZ'))
+              )
+          );
 
-          if (girilenHakemler.length > 0) {
-              const { data: mevcutHakemler } = await supabase.from('hakemler').select('ad_soyad').eq('sehir', aktifSehir);
-              const guncelListe = (mevcutHakemler || []).map((h: any) => turkceBuyukHarf(h.ad_soyad));
-              const eklenecekler = Array.from(new Set(girilenHakemler.filter((h: string) => !guncelListe.includes(h))));
-
-              if (eklenecekler.length > 0) {
-                  const insertPayload = eklenecekler.map((ad: string) => ({ ad_soyad: ad, sehir: aktifSehir, bolge: turkceBuyukHarf(aktifSehir), aktif_mi: true }));
-                  const { error: hErr } = await supabase.from('hakemler').insert(insertPayload);
-                  if (!hErr) {
-                      setHakemListesi((prev: string[]) => {
-                          const yeni = [...prev];
-                          eklenecekler.forEach((h: string) => { if (!yeni.map((x: string) => turkceBuyukHarf(x)).includes(h)) yeni.push(h); });
-                          return yeni.sort((a: string, b: string) => a.localeCompare(b, 'tr-TR'));
-                      });
-                  }
+          for (const ad of girilenHakemler) {
+              const sonucH = await veritabaninaKisiEkle('hakemler', ad, hedefSehir);
+              if (sonucH.isim) {
+                  setHakemListesi((prev: string[]) => {
+                      if (prev.some((x: string) => aramaNormalize(x) === aramaNormalize(sonucH.isim))) return prev;
+                      return [...prev, sonucH.isim].sort((a: string, b: string) => a.localeCompare(b, 'tr-TR'));
+                  });
               }
           }
 
-          // 🔥 YENİ GİRİLEN GÖZLEMCİYİ ANINDA VERİTABANINA VE LİSTEYE EKLE 🔥
-          if (guncelDetay.gozlemci && guncelDetay.gozlemci.length > 2 && !guncelDetay.gozlemci.includes("SEÇ") && !guncelDetay.gozlemci.includes("YAZ")) {
-              const { data: mevcutGozlemciler } = await supabase.from('gozlemciler').select('ad_soyad').eq('sehir', aktifSehir);
-              const guncelGozListe = (mevcutGozlemciler || []).map((g: any) => turkceBuyukHarf(g.ad_soyad));
-              if (!guncelGozListe.includes(guncelDetay.gozlemci)) {
-                  const { error: gErr } = await supabase.from('gozlemciler').insert([{ ad_soyad: guncelDetay.gozlemci, sehir: aktifSehir, bolge: turkceBuyukHarf(aktifSehir), aktif_mi: true }]);
-                  if (!gErr) {
-                      setGozlemciListesi((prev: string[]) => [...prev, guncelDetay.gozlemci].sort((a: string, b: string) => a.localeCompare(b, 'tr-TR')));
-                  }
+          const girilenGozlemci = temizHakem(guncelDetay.gozlemci);
+          if (girilenGozlemci.length > 2 && girilenGozlemci !== 'YENI_KAYIT' && !girilenGozlemci.includes('SEÇ') && !girilenGozlemci.includes('YAZ')) {
+              const sonucG = await veritabaninaKisiEkle('gozlemciler', girilenGozlemci, hedefSehir);
+              if (sonucG.isim) {
+                  setGozlemciListesi((prev: string[]) => {
+                      if (prev.some((x: string) => aramaNormalize(x) === aramaNormalize(sonucG.isim))) return prev;
+                      return [...prev, sonucG.isim].sort((a: string, b: string) => a.localeCompare(b, 'tr-TR'));
+                  });
               }
           }
           
