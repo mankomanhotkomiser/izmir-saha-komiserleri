@@ -982,40 +982,56 @@ const [kucukHeader, setKucukHeader] = useState(false);
       });
   };
   // ==========================================
-  // HESAPLAMALAR VE TARİH BEYNİ (YAPIŞKAN RADAR)
+  // HESAPLAMALAR VE TARİH BEYNİ (TAMAMLANAN GÖREV ANINDA KALKAR)
   // ==========================================
+  const [tamamlananSkorGoster, setTamamlananSkorGoster] = useState(false);
+
+  const gorevTamamlandiMi = (mac: any) => {
+      if (!mac) return false;
+      if (mac.mac_durumu === 'iptal_edildi') return true;
+      if (!mac.tebellug_edildi) return false;
+      if (!mac.skor_girildi) return false;
+      if (detayliRaporGosterilirMi(mac.kategori_adi)) {
+          const parsed = parseDetay(mac.tff_rapor_detaylari);
+          if (!parsed.detayli_kaydedildi) return false;
+      }
+      return true;
+  };
+
   let gecerliAktifMaclar: any[] = [];
+  let buHaftaTamamlananMaclar: any[] = [];
   const gecmisHaftalar: Record<number, any[]> = {};
 
   if (seciliKomiser && Array.isArray(komiserMaclari)) {
     komiserMaclari.forEach((mac: any) => {
       if (!mac || !mac.tarih) return; 
       const macCuma = cumaBul(mac.tarih);
-      
-      // 🔥 DİNAMİK DİZİ YERİNE SABİT MATEMATİK 🔥
-      const macHaftaNo = haftaNoHesapla(macCuma);      
-      // 🔥 SINIRSIZ YAPIŞKAN RADAR KONTROLÜ 🔥
-      const eksikTebellugMu = !mac.tebellug_edildi && mac.mac_durumu !== 'iptal_edildi';
-      const eksikSkorMu = mac.tebellug_edildi && !mac.skor_girildi && mac.mac_durumu !== 'iptal_edildi';
-      const eksikDetayliMi = mac.skor_girildi && mac.mac_durumu !== 'iptal_edildi' && detayliRaporGosterilirMi(mac.kategori_adi) && !parseDetay(mac.tff_rapor_detaylari).detayli_kaydedildi;
-      
-      const yapiskanMi = eksikTebellugMu || eksikSkorMu || eksikDetayliMi;
+      const macHaftaNo = haftaNoHesapla(macCuma);
 
-      if (macHaftaNo === globalAktifHaftaNo || yapiskanMi) { 
-        gecerliAktifMaclar.push(mac); 
-      } else if (macHaftaNo >= 0 && macHaftaNo < globalAktifHaftaNo && !yapiskanMi) {
-        // 0. HAFTA DAHİL geçmiş arşive atıyoruz!
+      if (!gorevTamamlandiMi(mac)) {
+        // Henüz tamamlanmamış görevler (yeni açıklananlar dahil) aktif Görev Kartım'da durur
+        gecerliAktifMaclar.push(mac);
+      } else if (macHaftaNo >= 0) {
+        // Skor + Rapor tamamlandığı anda Görev Kartım'dan kalkar ve Geçmiş Maç Arşivi'ne geçer!
         if (!gecmisHaftalar[macHaftaNo]) gecmisHaftalar[macHaftaNo] = [];
         gecmisHaftalar[macHaftaNo].push(mac);
+        if (macHaftaNo === globalAktifHaftaNo && mac.mac_durumu !== 'iptal_edildi') {
+            buHaftaTamamlananMaclar.push(mac);
+        }
       }
     });
   }
 
   gecerliAktifMaclar.sort(siralamaFiltresi);
+  buHaftaTamamlananMaclar.sort(siralamaFiltresi);
   Object.keys(gecmisHaftalar).forEach((haftaNoStr: string) => { 
       const haftaNo = Number(haftaNoStr);
       gecmisHaftalar[haftaNo].sort(siralamaFiltresi); 
   });
+
+  const aktifKartHaftaNo = gecerliAktifMaclar.length > 0
+      ? Math.max(...gecerliAktifMaclar.map((m: any) => haftaNoHesapla(cumaBul(m.tarih))), globalAktifHaftaNo)
+      : globalAktifHaftaNo;
 
   const tebellugEdilenMaclar = Array.isArray(gecerliAktifMaclar) ? gecerliAktifMaclar.filter((m: any) => m?.tebellug_edildi === true) : [];
   const eksikSkorSayisi = tebellugEdilenMaclar.filter((m: any) => m && !m.skor_girildi).length;
@@ -1025,10 +1041,9 @@ const [kucukHeader, setKucukHeader] = useState(false);
       return !parsed.detayli_kaydedildi;
   }).length;
 
-  const hepsiTebellugEdilmis = gecerliAktifMaclar.length > 0 && gecerliAktifMaclar.every((mac: any) => mac?.tebellug_edildi === true)
+  const hepsiTebellugEdilmis = gecerliAktifMaclar.length > 0 && gecerliAktifMaclar.every((mac: any) => mac?.tebellug_edildi === true);
   const tebellugBekleyenSayisi = gecerliAktifMaclar.filter((m: any) => m && !m.tebellug_edildi).length;
-  const herSeyTamam = gecerliAktifMaclar.length > 0 && tebellugBekleyenSayisi === 0 && eksikSkorSayisi === 0 && eksikDetayliSayisi === 0;
-
+  const herSeyTamam = buHaftaTamamlananMaclar.length > 0 && gecerliAktifMaclar.length === 0;
   const skorSecenekleri = Array.from({ length: 31 }, (_, i) => String(i));
   const sifreUyariGoster = seciliKomiser?.sifre === '1923';
   const mazeretAcik = isMazeretWindowOpen(aktifSehir);
@@ -2111,7 +2126,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
         };
         // 🔥 SİSTEMİN KALBİ (VE YENİ KIRMIZI ÇİZGİLER - GÜVENLİK DUVARI) 🔥
         const skorRaporunuGonder = async (macId: number, kayitTuru: 'hizli' | 'detayli') => {
-            const islemYapilanMac = gecerliAktifMaclar.find((m: any) => m.id === macId);
+            const islemYapilanMac = komiserMaclari.find((m: any) => m.id === macId);
             if (!islemYapilanMac) return;
 
             if (macDurumu === '') {
@@ -2258,7 +2273,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
                 await yeniHakemleriKaydet(kaydedilecekDetay);
                 await yeniGozlemciyiKaydet(kaydedilecekDetay);
             } else {
-                kaydedilecekDetay.detayli_kaydedildi = raporDetay.detayli_kaydedildi || false;
+                kaydedilecekDetay.detayli_kaydedildi = Boolean(raporDetay.detayli_kaydedildi || mevcutDetay.detayli_kaydedildi);
             }
 
             const guncellenecekVeri = {
@@ -2270,8 +2285,14 @@ const [kucukHeader, setKucukHeader] = useState(false);
             try {
                 const { error } = await supabase.from('musabakalar').update(guncellenecekVeri).eq('id', macId);
                 if (!error) {
-                    setKomiserMaclari((prev: any[]) => prev.map((m: any) => m.id === macId ? { ...m, ...guncellenecekVeri } : m));
-                    alert(kayitTuru === 'detayli' ? "✅ TFF Detaylı Resmi Tutanağı (ve Tüm Evraklar) Şube Yönetimine başarıyla iletildi!" : "✅ Hızlı Skor Bildirimi İzmir Şube Yönetimine iletildi!");
+                    const guncelMacObjesi = { ...islemYapilanMac, ...guncellenecekVeri };
+                    setKomiserMaclari((prev: any[]) => prev.map((m: any) => m.id === macId ? guncelMacObjesi : m));
+                    if (gorevTamamlandiMi(guncelMacObjesi)) {
+                        skorFormunuSifirla();
+                        alert("✅ Görevinizin skoru ve raporu eksiksiz tamamlandı! Müsabaka Görev Kartınızdan kaldırılıp Geçmiş Maç Arşivine taşındı.");
+                    } else {
+                        alert(kayitTuru === 'detayli' ? "✅ TFF Detaylı Resmi Tutanağı Şube Yönetimine başarıyla iletildi!" : "✅ Hızlı Skor Bildirimi Şube Yönetimine iletildi! (Detaylı raporu da gönderdiğinizde maç Görev Kartınızdan otomatik kalkacaktır.)");
+                    }
                 } else { alert("Hata oluştu: " + error.message); }
             } catch (err) { alert("Bağlantı hatası!"); }
             finally { setSkorKaydediliyor(false); }
@@ -3591,10 +3612,22 @@ const [kucukHeader, setKucukHeader] = useState(false);
                     {renderOrtakHeader(true)}
                     <div className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 overflow-y-auto">
                         <div id="gorev-karti-alani" className="min-h-full">
-                            <div className="bg-white p-4 rounded-xl shadow-sm mb-5 border-b-4 border-slate-800 flex flex-col md:flex-row justify-between items-center gap-4"><div className="text-center md:text-left"><h4 className="text-lg font-black text-slate-800 tracking-wide">{turkceBuyukHarf(seciliKomiser?.ad_soyad || '-')}</h4><p className="text-blue-700 font-bold mt-1">{globalAktifHaftaNo}. HAFTA GÖREV BÜLTENİ</p></div><div className="flex flex-wrap justify-center gap-2"><button onClick={tebellugKaydet} disabled={hepsiTebellugEdilmis || tebellugYukleniyor || gecerliAktifMaclar.length === 0} className={`text-sm font-bold py-2 px-4 rounded-lg shadow flex items-center gap-2 transition-colors ${hepsiTebellugEdilmis ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200' : gecerliAktifMaclar.length > 0 ? 'bg-blue-700 hover:bg-blue-800 text-white' : 'bg-slate-300 text-slate-500 cursor-not-allowed'}`}>{tebellugYukleniyor ? 'İŞLENİYOR...' : hepsiTebellugEdilmis ? '✓ TEBELLÜĞ EDİLDİ' : 'TEBELLÜĞ ET (GÖREVLERİ ALDIM)'}</button><button onClick={kartiIndir} className="bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold py-2 px-4 rounded-lg shadow">İNDİR / PAYLAŞ</button></div></div>
+                            <div className="bg-white p-4 rounded-xl shadow-sm mb-5 border-b-4 border-slate-800 flex flex-col md:flex-row justify-between items-center gap-4"><div className="text-center md:text-left"><h4 className="text-lg font-black text-slate-800 tracking-wide">{turkceBuyukHarf(seciliKomiser?.ad_soyad || '-')}</h4><p className="text-blue-700 font-bold mt-1">{aktifKartHaftaNo}. HAFTA GÖREV BÜLTENİ</p></div><div className="flex flex-wrap justify-center gap-2"><button onClick={tebellugKaydet} disabled={hepsiTebellugEdilmis || tebellugYukleniyor || gecerliAktifMaclar.length === 0} className={`text-sm font-bold py-2 px-4 rounded-lg shadow flex items-center gap-2 transition-colors ${hepsiTebellugEdilmis ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200' : gecerliAktifMaclar.length > 0 ? 'bg-blue-700 hover:bg-blue-800 text-white' : 'bg-slate-300 text-slate-500 cursor-not-allowed'}`}>{tebellugYukleniyor ? 'İŞLENİYOR...' : hepsiTebellugEdilmis ? '✓ TEBELLÜĞ EDİLDİ' : 'TEBELLÜĞ ET (GÖREVLERİ ALDIM)'}</button><button onClick={kartiIndir} className="bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold py-2 px-4 rounded-lg shadow">İNDİR / PAYLAŞ</button></div></div>
                             {macYukleniyor ? (<div className="text-center text-slate-600 py-8 animate-pulse font-black tracking-widest">GÖREVLERİNİZ ARANIYOR...</div>) : (
                                 <Fragment>
-                                    <div className="mb-6">{gecerliAktifMaclar.length === 0 ? (<div className="text-center text-slate-500 py-8 bg-white rounded-xl text-sm font-bold border border-slate-200">Aktif göreviniz bulunmuyor.</div>) : (<div className="space-y-4">{gecerliAktifMaclar.map((mac: any, idx: number) => (<div key={mac.id || `gkart-${idx}`}>{renderOrjinalGorevKarti(mac, false)}</div>))}</div>)}</div>
+                                    <div className="mb-6">
+                                        {gecerliAktifMaclar.length === 0 ? (
+                                            buHaftaTamamlananMaclar.length > 0 ? (
+                                                <div className="text-center text-emerald-800 py-8 px-4 bg-emerald-50 rounded-xl text-sm font-black border border-emerald-200 shadow-sm">
+                                                    ✅ Bu haftaki tüm görevlerinizin skor ve raporlarını eksiksiz tamamladınız. Tamamlanan müsabakalarınız aşağıdaki Geçmiş Maç Arşivi'ne taşınmıştır.
+                                                </div>
+                                            ) : (
+                                                <div className="text-center text-slate-500 py-8 bg-white rounded-xl text-sm font-bold border border-slate-200">Aktif göreviniz bulunmuyor.</div>
+                                            )
+                                        ) : (
+                                            <div className="space-y-4">{gecerliAktifMaclar.map((mac: any, idx: number) => (<div key={mac.id || `gkart-${idx}`}>{renderOrjinalGorevKarti(mac, false)}</div>))}</div>
+                                        )}
+                                    </div>
                                     {Object.keys(gecmisHaftalar).length > 0 && (
                                         <div className="mt-8 border-t border-slate-300 pt-6">
                                             <button onClick={() => setArsivAcik(!arsivAcik)} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-4 px-5 rounded-xl shadow-sm flex justify-between items-center transition-colors"><span className="text-sm md:text-base tracking-widest font-black">GEÇMİŞ MAÇ ARŞİVİ</span><span className="text-xl">{arsivAcik ? '▲' : '▼'}</span></button>
@@ -3614,12 +3647,23 @@ const [kucukHeader, setKucukHeader] = useState(false);
                     <datalist id="gozlemci-listesi">{gozlemciListesi?.map((gozlemci: string, i: number) => <option key={`gozlemci-${i}`} value={gozlemci || ''} />)}</datalist>
                     {renderOrtakHeader(true)}
                     <div className="flex-1 max-w-5xl w-full mx-auto p-4 md:p-6 overflow-y-auto">
-                        <div className="bg-white p-5 rounded-xl shadow-sm mb-6 border-b-4 border-slate-800 text-center border border-slate-200"><h4 className="text-xl md:text-2xl font-black text-slate-800 tracking-widest">SKOR VE SAHA RAPORU</h4><p className="text-slate-500 text-xs md:text-sm mt-1 font-medium">Hızlı skoru bildirebilir ve detaylı rapor oluşturabilirsiniz.</p></div>
-                        {tebellugEdilenMaclar.length === 0 ? (
-                            <div className="text-center bg-white p-10 rounded-2xl shadow-sm text-slate-500 border border-slate-200"><span className="text-5xl block mb-4 opacity-50">📋</span><p className="text-sm font-bold tracking-widest">RAPORLANACAK AKTİF (TEBELLÜĞ EDİLMİŞ) GÖREVİNİZ BULUNMUYOR.</p></div>
+                        <div className="bg-white p-5 rounded-xl shadow-sm mb-4 border-b-4 border-slate-800 text-center border border-slate-200"><h4 className="text-xl md:text-2xl font-black text-slate-800 tracking-widest">SKOR VE SAHA RAPORU</h4><p className="text-slate-500 text-xs md:text-sm mt-1 font-medium">Hızlı skoru bildirebilir ve detaylı rapor oluşturabilirsiniz.</p></div>
+                        {buHaftaTamamlananMaclar.length > 0 && (
+                            <div className="grid grid-cols-2 gap-2 mb-6">
+                                <button onClick={() => { setTamamlananSkorGoster(false); skorFormunuSifirla(); }} className={`py-3 px-4 rounded-xl font-black text-xs md:text-sm tracking-wider border-2 transition-all ${!tamamlananSkorGoster ? 'bg-slate-800 text-white border-slate-900 shadow-md' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+                                    ⏳ BEKLEYEN GÖREVLER ({tebellugEdilenMaclar.length})
+                                </button>
+                                <button onClick={() => { setTamamlananSkorGoster(true); skorFormunuSifirla(); }} className={`py-3 px-4 rounded-xl font-black text-xs md:text-sm tracking-wider border-2 transition-all ${tamamlananSkorGoster ? 'bg-emerald-700 text-white border-emerald-800 shadow-md' : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'}`}>
+                                    ✅ BU HAFTA TAMAMLANANLAR ({buHaftaTamamlananMaclar.length})
+                                </button>
+                            </div>
+                        )}
+                        {(tamamlananSkorGoster ? buHaftaTamamlananMaclar : tebellugEdilenMaclar).length === 0 ? (
+                            <div className="text-center bg-white p-10 rounded-2xl shadow-sm text-slate-500 border border-slate-200"><span className="text-5xl block mb-4 opacity-50">{buHaftaTamamlananMaclar.length > 0 ? '✅' : '📋'}</span><p className="text-sm font-bold tracking-widest">{buHaftaTamamlananMaclar.length > 0 ? 'BEKLEYEN TÜM RAPORLARINIZI TAMAMLADINIZ. WHATSAPP KOPYALAMA VEYA GÜNCELLEME İÇİN ÜSTTEKİ "BU HAFTA TAMAMLANANLAR" SEKMESİNİ KULLANABİLİRSİNİZ.' : 'RAPORLANACAK AKTİF (TEBELLÜĞ EDİLMİŞ) GÖREVİNİZ BULUNMUYOR.'}</p></div>
                         ) : (
                             <div className="space-y-4 md:space-y-6">
-                                {tebellugEdilenMaclar.map((mac: any, idx: number) => {
+                                {(tamamlananSkorGoster ? buHaftaTamamlananMaclar : tebellugEdilenMaclar).map((mac: any, idx: number) => {
+
                                     if (!mac) return null;
                                     const acikMi = acikSkorMacId === mac.id;
                                     const raporGonderilmis = mac.skor_girildi === true;
