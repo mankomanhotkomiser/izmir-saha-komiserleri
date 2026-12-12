@@ -1094,23 +1094,34 @@ const IhracGirisStudyosuModal = ({
             style={vpBoyut ? { top: `${vpBoyut.top}px`, height: `${vpBoyut.height}px` } : { top: 0, height: '100dvh' }}
             className="fixed left-0 right-0 z-[99999] bg-[#050811] text-white flex flex-col w-full overflow-hidden font-sans"
         >
-            {/* ÜST BAR */}
-            <div className="shrink-0 bg-slate-950 border-b border-red-900/60 px-4 py-3 flex items-center justify-between gap-3">
+            {/* ÜST BAR — EV SAHİBİ BEMBEYAZ, MİSAFİR PARLAK KEHRİBAR */}
+            <div
+                className={`shrink-0 px-4 py-3.5 flex items-center justify-between gap-3 border-b-4 ${
+                    takimTipi === 'ev'
+                        ? 'bg-white text-slate-950 border-slate-400'
+                        : 'bg-amber-400 text-slate-950 border-amber-600'
+                }`}
+            >
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                        <span className="inline-block w-3 h-4 bg-red-600 rounded-sm shadow-[0_0_10px_rgba(220,38,38,0.8)]"></span>
-                        <span className="text-[11px] font-black tracking-widest text-red-400 uppercase">
-                            {takimTipi === 'ev' ? 'EV SAHİBİ İHRAÇ KAYDI' : 'MİSAFİR KULÜP İHRAÇ KAYDI'}
+                        <span
+                            className={`text-[10px] font-black tracking-widest px-2.5 py-0.5 rounded uppercase ${
+                                takimTipi === 'ev'
+                                    ? 'bg-slate-950 text-white'
+                                    : 'bg-slate-950 text-amber-400'
+                            }`}
+                        >
+                            {takimTipi === 'ev' ? '🏠 EV SAHİBİ İHRAÇ EKRANI' : '🚌 MİSAFİR KULÜP İHRAÇ EKRANI'}
                         </span>
                     </div>
-                    <h3 className="text-sm md:text-base font-black text-white truncate mt-0.5">
+                    <h3 className="text-sm md:text-base font-black text-slate-950 truncate mt-1">
                         {turkceBuyukHarf(kulupAdi)}
                     </h3>
                 </div>
                 <button
                     type="button"
                     onClick={onKapat}
-                    className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-black text-xs px-4 py-2.5 rounded-xl shrink-0"
+                    className="bg-slate-950 hover:bg-slate-800 text-white font-black text-xs px-4 py-2.5 rounded-xl shrink-0 shadow"
                 >
                     ✕ KAPAT
                 </button>
@@ -1575,91 +1586,147 @@ const RaporKomutaStudyosu = (props: any) => {
         </div>
     );
 
-    const renderIhracBolumu = (takim: 'ev' | 'mis', kulupAdi: string, liste: any[]) => (
-        <div className="bg-[#0c1222] border-y sm:border border-slate-800/90 sm:rounded-2xl px-4 py-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                        <span className="inline-block w-2.5 h-3.5 bg-red-600 rounded-sm"></span>
-                        <span className="text-[10px] font-black tracking-widest text-red-400 uppercase">
-                            {takim === 'ev' ? 'EV SAHİBİ İHRAÇLAR' : 'MİSAFİR KULÜP İHRAÇLAR'}
-                        </span>
-                        {liste.length > 0 && (
-                            <span className="bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                                {liste.length}
-                            </span>
-                        )}
-                    </div>
-                    <h5 className="text-xs md:text-sm font-black text-white truncate mt-0.5">
-                        {turkceBuyukHarf(kulupAdi)}
-                    </h5>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => setIhracModal({ takim, index: null })}
-                    className="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-black text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 shrink-0"
-                >
-                    <span>➕</span>
-                    <span>İHRAÇ EKLE</span>
-                </button>
-            </div>
-
-            {liste.length === 0 ? (
-                <div
-                    onClick={() => setIhracModal({ takim, index: null })}
-                    className="border border-dashed border-slate-800 hover:border-slate-700 bg-slate-950/50 rounded-xl py-3 px-3 text-center text-[11px] font-bold text-slate-500 cursor-pointer"
-                >
-                    Kayıtlı ihraç yok. Kırmızı kart varsa eklemek için dokunun.
-                </div>
-            ) : (
-                <div className="space-y-2">
-                    {liste.map((item: any, idx: number) => {
-                        const isimEksik = !item.isim || String(item.isim).trim() === '';
-                        const lisansEksik = !item.lisans || String(item.lisans).trim() === '';
-                        return (
-                            <div
-                                key={`ihrac-kart-${takim}-${idx}`}
-                                onClick={() => setIhracModal({ takim, index: idx })}
-                                className="w-full bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-red-500/50 rounded-xl p-3 flex items-center justify-between gap-3 cursor-pointer transition-all"
+    const renderIhracBolumu = (takim: 'ev' | 'mis', kulupAdi: string, liste: any[]) => {
+        const isEv = takim === 'ev';
+        return (
+            <div
+                className={`border-y-2 sm:border-2 sm:rounded-2xl px-4 py-4 transition-all ${
+                    isEv
+                        ? 'bg-white text-slate-950 border-slate-300 shadow-md'
+                        : 'bg-[#09090b] text-white border-amber-500/80 shadow-[0_0_20px_rgba(245,158,11,0.12)]'
+                }`}
+            >
+                <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                            <span
+                                className={`text-[10px] font-black tracking-widest px-2.5 py-0.5 rounded-md uppercase ${
+                                    isEv
+                                        ? 'bg-slate-950 text-white'
+                                        : 'bg-amber-400 text-slate-950'
+                                }`}
                             >
-                                <div className="flex items-center gap-3 min-w-0 flex-1">
-                                    <div className="bg-red-600/20 border border-red-500/50 text-red-300 font-black px-2.5 py-2 rounded-lg text-center min-w-[48px] shrink-0">
-                                        <span className={`block leading-tight ${String(item.forma || '').length > 3 ? 'text-[9px]' : 'text-sm'}`}>
-                                            {item.forma ? (KULUBE_IHRAC_GOREVLERI.includes(item.forma) ? item.forma : `#${item.forma}`) : '?'}
-                                        </span>
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <div className={`text-xs md:text-sm font-black truncate ${isimEksik ? 'text-amber-400' : 'text-white'}`}>
-                                            {isimEksik ? '✍️ İsim Yazmak İçin Dokunun...' : item.isim}
-                                        </div>
-                                        <div className={`text-[11px] font-mono font-bold mt-0.5 truncate ${lisansEksik ? 'text-slate-500' : 'text-cyan-300'}`}>
-                                            {lisansEksik ? 'Lisans No: Girilmedi (Dokun)' : `Lisans No: ${item.lisans}`}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="bg-slate-800 text-blue-300 border border-slate-700 text-[10px] font-black px-2.5 py-1.5 rounded-lg">
-                                        DÜZENLE
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            ihracSilHandler(takim, idx);
-                                        }}
-                                        className="bg-red-950/80 hover:bg-red-700 text-red-300 hover:text-white border border-red-900/60 text-xs font-black px-2.5 py-1.5 rounded-lg"
-                                        title="İhracı Sil"
-                                    >
-                                        ✕
-                                    </button>
-                                </div>
-                            </div>
-                        );
-                    })}
+                                {isEv ? '🏠 EV SAHİBİ' : '🚌 MİSAFİR KULÜP'}
+                            </span>
+                            {liste.length > 0 && (
+                                <span className="bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+                                    {liste.length} İHRAÇ
+                                </span>
+                            )}
+                        </div>
+                        <h5
+                            className={`text-sm md:text-base font-black truncate mt-1 ${
+                                isEv ? 'text-slate-950' : 'text-amber-300'
+                            }`}
+                        >
+                            {turkceBuyukHarf(kulupAdi)}
+                        </h5>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setIhracModal({ takim, index: null })}
+                        className={`active:scale-95 font-black text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 shrink-0 ${
+                            isEv
+                                ? 'bg-slate-950 hover:bg-slate-800 text-white'
+                                : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                        }`}
+                    >
+                        <span>➕</span>
+                        <span>{isEv ? 'EV İHRAÇ EKLE' : 'MİSAFİR İHRAÇ'}</span>
+                    </button>
                 </div>
-            )}
-        </div>
-    );
+
+                {liste.length === 0 ? (
+                    <div
+                        onClick={() => setIhracModal({ takim, index: null })}
+                        className={`border-2 border-dashed rounded-xl py-3.5 px-3 text-center text-[11px] font-black cursor-pointer transition-colors ${
+                            isEv
+                                ? 'border-slate-300 hover:border-slate-500 bg-slate-100 text-slate-600'
+                                : 'border-zinc-700 hover:border-amber-500/60 bg-zinc-950 text-zinc-400'
+                        }`}
+                    >
+                        {isEv
+                            ? 'Ev sahibi takımda ihraç yok. Eklemek için dokunun.'
+                            : 'Misafir takımda ihraç yok. Eklemek için dokunun.'}
+                    </div>
+                ) : (
+                    <div className="space-y-2">
+                        {liste.map((item: any, idx: number) => {
+                            const isimEksik = !item.isim || String(item.isim).trim() === '';
+                            const lisansEksik = !item.lisans || String(item.lisans).trim() === '';
+                            return (
+                                <div
+                                    key={`ihrac-kart-${takim}-${idx}`}
+                                    onClick={() => setIhracModal({ takim, index: idx })}
+                                    className={`w-full border-2 rounded-xl p-3 flex items-center justify-between gap-3 cursor-pointer transition-all ${
+                                        isEv
+                                            ? 'bg-slate-100 hover:bg-slate-200/80 border-slate-300 text-slate-950'
+                                            : 'bg-zinc-950 hover:bg-zinc-900 border-amber-500/40 text-white'
+                                    }`}
+                                >
+                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                        <div className="bg-red-600 text-white font-black px-2.5 py-2 rounded-lg text-center min-w-[50px] shrink-0 shadow">
+                                            <span className={`block leading-tight ${String(item.forma || '').length > 3 ? 'text-[9px]' : 'text-sm'}`}>
+                                                {item.forma ? (KULUBE_IHRAC_GOREVLERI.includes(item.forma) ? item.forma : `#${item.forma}`) : '?'}
+                                            </span>
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <div
+                                                className={`text-xs md:text-sm font-black truncate ${
+                                                    isimEksik
+                                                        ? 'text-red-600'
+                                                        : isEv
+                                                        ? 'text-slate-950'
+                                                        : 'text-white'
+                                                }`}
+                                            >
+                                                {isimEksik ? '✍️ İsim Yazmak İçin Dokunun...' : item.isim}
+                                            </div>
+                                            <div
+                                                className={`text-[11px] font-mono font-black mt-0.5 truncate ${
+                                                    lisansEksik
+                                                        ? isEv
+                                                            ? 'text-slate-500'
+                                                            : 'text-zinc-500'
+                                                        : isEv
+                                                        ? 'text-blue-800'
+                                                        : 'text-amber-300'
+                                                }`}
+                                            >
+                                                {lisansEksik ? 'Lisans No: Girilmedi (Dokun)' : `Lisans No: ${item.lisans}`}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <span
+                                            className={`text-[10px] font-black px-2.5 py-1.5 rounded-lg border ${
+                                                isEv
+                                                    ? 'bg-white text-slate-900 border-slate-300'
+                                                    : 'bg-zinc-900 text-amber-300 border-zinc-700'
+                                            }`}
+                                        >
+                                            DÜZENLE
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                ihracSilHandler(takim, idx);
+                                            }}
+                                            className="bg-red-600 hover:bg-red-700 text-white text-xs font-black px-2.5 py-1.5 rounded-lg shadow"
+                                            title="İhracı Sil"
+                                        >
+                                            ✕
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+        );
+    };
 
     const duzenlenenIhracKaydi =
         ihracModal && ihracModal.index !== null
