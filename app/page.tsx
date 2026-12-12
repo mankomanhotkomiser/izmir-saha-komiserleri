@@ -2539,6 +2539,8 @@ interface GonderimAnimasyonDurumu {
     skorMetni: string;
     baslik: string;
     altMesaj: string;
+    whatsappRehberNotu?: string;
+    whatsappMetni?: string;
 }
 
 const GonderimAnimasyonModal = ({
@@ -2549,10 +2551,12 @@ const GonderimAnimasyonModal = ({
     onKapat: () => void;
 }) => {
     const [yuzde, setYuzde] = useState(0);
+    const [wpKopyalandi, setWpKopyalandi] = useState(false);
 
     useEffect(() => {
         if (!durum?.aktif) {
             setYuzde(0);
+            setWpKopyalandi(false);
             return;
         }
         if (durum.asama === 'tamamlandi') {
@@ -2561,6 +2565,7 @@ const GonderimAnimasyonModal = ({
         }
 
         setYuzde(0);
+        setWpKopyalandi(false);
         const baslangic = performance.now();
         const toplamSure = 2850; // ~2.85 saniyede 0'dan 99'a akıcı sayım
 
@@ -2579,7 +2584,7 @@ const GonderimAnimasyonModal = ({
 
     const tamamMi = durum.asama === 'tamamlandi';
     const gosterilenYuzde = tamamMi ? 100 : yuzde;
-    const yaricap = 56;
+    const yaricap = 52;
     const cevre = 2 * Math.PI * yaricap;
     const dashOffset = cevre - (gosterilenYuzde / 100) * cevre;
 
@@ -2601,17 +2606,39 @@ const GonderimAnimasyonModal = ({
         ? '#3b82f6'
         : '#f59e0b';
 
+    const whatsappMetniniKopyala = async () => {
+        if (!durum.whatsappMetni) return;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(durum.whatsappMetni);
+            } else {
+                const gecici = document.createElement('textarea');
+                gecici.value = durum.whatsappMetni;
+                gecici.style.position = 'fixed';
+                gecici.style.opacity = '0';
+                document.body.appendChild(gecici);
+                gecici.focus();
+                gecici.select();
+                document.execCommand('copy');
+                document.body.removeChild(gecici);
+            }
+            setWpKopyalandi(true);
+        } catch (e) {
+            alert('Kopyalama başarısız oldu, lütfen kart üzerindeki butondan deneyiniz.');
+        }
+    };
+
     return createPortal(
-        <div className="fixed inset-0 z-[100000] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 font-sans select-none">
+        <div className="fixed inset-0 z-[100000] bg-black/90 backdrop-blur-md flex items-center justify-center p-3.5 font-sans select-none overflow-y-auto">
             <div
-                className={`w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border-2 transition-all duration-300 ${
+                className={`w-full max-w-md rounded-3xl p-5 sm:p-6 text-center shadow-2xl border-2 transition-all duration-300 my-auto ${
                     tamamMi
                         ? 'bg-[#061a14] border-emerald-500 shadow-[0_0_50px_rgba(16,185,129,0.3)]'
                         : 'bg-[#080d1a] border-slate-700 shadow-[0_0_50px_rgba(0,0,0,0.9)]'
                 }`}
             >
                 {/* ÜST ROZET */}
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 mb-5">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 mb-4">
                     <span className={`w-2 h-2 rounded-full ${tamamMi ? 'bg-emerald-400' : 'bg-amber-400 animate-ping'}`}></span>
                     <span className="text-[10px] font-black tracking-widest text-slate-300 uppercase">
                         {tamamMi
@@ -2623,23 +2650,23 @@ const GonderimAnimasyonModal = ({
                 </div>
 
                 {/* DAİRESEL SAYAÇ (%0 -> %99 -> %100) */}
-                <div className="relative w-36 h-36 mx-auto mb-5 flex items-center justify-center">
-                    <svg className="w-full h-full -rotate-90" viewBox="0 0 132 132">
+                <div className="relative w-32 h-32 mx-auto mb-4 flex items-center justify-center">
+                    <svg className="w-full h-full -rotate-90" viewBox="0 0 124 124">
                         <circle
-                            cx="66"
-                            cy="66"
+                            cx="62"
+                            cy="62"
                             r={yaricap}
                             fill="none"
                             stroke="#1e293b"
-                            strokeWidth="10"
+                            strokeWidth="9"
                         />
                         <circle
-                            cx="66"
-                            cy="66"
+                            cx="62"
+                            cy="62"
                             r={yaricap}
                             fill="none"
                             stroke={vurguRenk}
-                            strokeWidth="10"
+                            strokeWidth="9"
                             strokeLinecap="round"
                             strokeDasharray={cevre}
                             strokeDashoffset={dashOffset}
@@ -2649,8 +2676,8 @@ const GonderimAnimasyonModal = ({
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                         {tamamMi ? (
                             <>
-                                <span className="text-3xl leading-none mb-0.5">✅</span>
-                                <span className="text-xl font-black text-emerald-400 tabular-nums">%100</span>
+                                <span className="text-2xl leading-none mb-0.5">✅</span>
+                                <span className="text-lg font-black text-emerald-400 tabular-nums">%100</span>
                             </>
                         ) : (
                             <>
@@ -2667,7 +2694,7 @@ const GonderimAnimasyonModal = ({
 
                 {/* BAŞLIK */}
                 <h3
-                    className={`text-sm md:text-base font-black tracking-wider uppercase mb-2 ${
+                    className={`text-sm sm:text-base font-black tracking-wider uppercase mb-2 ${
                         tamamMi ? 'text-emerald-400' : 'text-white'
                     }`}
                 >
@@ -2675,7 +2702,7 @@ const GonderimAnimasyonModal = ({
                 </h3>
 
                 {/* MAÇ KARTI BANDI */}
-                <div className="bg-slate-950/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 mb-4">
+                <div className="bg-slate-950/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 mb-3">
                     <div className="text-[11px] font-black text-slate-200 truncate">
                         {durum.evSahibi} <span className="text-slate-500 mx-1">vs</span> {durum.misafir}
                     </div>
@@ -2685,7 +2712,7 @@ const GonderimAnimasyonModal = ({
                 </div>
 
                 {/* YATAY PROGRESS BAR */}
-                <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800 mb-3">
+                <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800 mb-3">
                     <div
                         className={`h-full rounded-full transition-all duration-75 ${
                             tamamMi
@@ -2698,19 +2725,48 @@ const GonderimAnimasyonModal = ({
                     />
                 </div>
 
-                {/* CANLI TELEMETRİ AÇIKLAMASI */}
-                <p className={`text-xs font-bold leading-relaxed min-h-[36px] ${tamamMi ? 'text-emerald-200' : 'text-slate-400'}`}>
+                {/* GÖREV DURUM MESAJI */}
+                <div className={`text-xs font-bold leading-relaxed rounded-xl p-3 ${tamamMi ? 'bg-emerald-950/60 border border-emerald-700/60 text-emerald-100 text-left' : 'text-slate-400 min-h-[36px]'}`}>
                     {canliDurumNotu}
-                </p>
+                </div>
 
+                {/* WHATSAPP REHBER KUTUSU + KOPYALA BUTONU + TAMAM BUTONU */}
                 {tamamMi && (
-                    <button
-                        type="button"
-                        onClick={onKapat}
-                        className="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs py-3 rounded-xl tracking-widest shadow-lg"
-                    >
-                        ✓ TAMAM
-                    </button>
+                    <div className="mt-3.5 space-y-2.5">
+                        {durum.whatsappMetni && (
+                            <div className="bg-slate-950/90 border border-slate-700 rounded-2xl p-3.5 text-left">
+                                {durum.whatsappRehberNotu && (
+                                    <p className="text-[11px] font-bold text-amber-200 leading-relaxed mb-3">
+                                        {durum.whatsappRehberNotu}
+                                    </p>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={whatsappMetniniKopyala}
+                                    className={`w-full font-black text-xs py-3.5 px-4 rounded-xl tracking-wider shadow-lg transition-all flex items-center justify-center gap-2 border ${
+                                        wpKopyalandi
+                                            ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                                            : 'bg-[#25D366] hover:bg-[#1ebe5d] active:scale-[0.99] text-slate-950 border-emerald-300'
+                                    }`}
+                                >
+                                    <span>{wpKopyalandi ? '✅' : '📋'}</span>
+                                    <span>
+                                        {wpKopyalandi
+                                            ? 'KOPYALANDI! WHATSAPP GRUBUNA YAPIŞTIRIN'
+                                            : 'WHATSAPP İÇİN KOPYALA'}
+                                    </span>
+                                </button>
+                            </div>
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={onKapat}
+                            className="w-full bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 font-black text-xs sm:text-sm py-3.5 rounded-xl tracking-widest shadow-lg"
+                        >
+                            ✓ TAMAM
+                        </button>
+                    </div>
                 )}
             </div>
         </div>,
@@ -4611,34 +4667,54 @@ const [kucukHeader, setKucukHeader] = useState(false);
                         await new Promise((resolve) => setTimeout(resolve, kalanSure));
                     }
 
+                    const oncedenDetayliVar = Boolean(parseDetay(islemYapilanMac.tff_rapor_detaylari)?.detayli_kaydedildi);
+                    const oncedenSkorVar = Boolean(islemYapilanMac.skor_girildi);
                     const guncelMacObjesi = { ...islemYapilanMac, ...guncellenecekVeri };
                     const gorevBitti = gorevTamamlandiMi(guncelMacObjesi);
                     setKomiserMaclari((prev: any[]) => prev.map((m: any) => m.id === macId ? guncelMacObjesi : m));
-                    if (gorevBitti) {
-                        skorFormunuSifirla();
-                    }
 
+                    // WhatsApp resmi grup formatını güncel skor ve durumla hazırla
+                    const wpLig = turkceBuyukHarf(guncelMacObjesi.kategori_adi);
+                    const wpSaat = guvenliSaat(guncelMacObjesi.saat);
+                    const wpSaha = turkceBuyukHarf(guncelMacObjesi.saha);
+                    const wpEvSkor = (guncelMacObjesi.mac_durumu === 'oynandi' && guncelMacObjesi.ev_sahibi_skor !== null) ? guncelMacObjesi.ev_sahibi_skor : '-';
+                    const wpMisSkor = (guncelMacObjesi.mac_durumu === 'oynandi' && guncelMacObjesi.misafir_skor !== null) ? guncelMacObjesi.misafir_skor : '-';
+                    const wpEvTakim = turkceBuyukHarf(guncelMacObjesi.ev_sahibi);
+                    const wpMisTakim = turkceBuyukHarf(guncelMacObjesi.misafir_takim);
+                    let wpDurumNotu = 'MÜSABAKA SONUCU';
+                    if (guncelMacObjesi.mac_durumu === 'iptal_edildi') wpDurumNotu = 'MÜSABAKA İPTAL EDİLMİŞTİR.';
+                    else if (guncelMacObjesi.mac_durumu === 'oynanmadi') wpDurumNotu = 'MÜSABAKA OYNANMAMIŞTIR.';
+                    else if (guncelMacObjesi.mac_durumu === 'yarida_kaldi') wpDurumNotu = 'MÜSABAKA YARIDA KALMIŞTIR / TATİL EDİLMİŞTİR.';
+                    else if (guncelMacObjesi.mac_durumu === 'takimlar_cikmadi') wpDurumNotu = 'TAKIM(LAR) SAHAYA ÇIKMAMIŞTIR.';
+                    const hazirWhatsappMetni = `${wpLig}\nSaat: ${wpSaat}\nSaha: ${wpSaha}\n\n${wpEvTakim}: ${wpEvSkor}\n${wpMisTakim}: ${wpMisSkor}\n\n${wpDurumNotu}`;
+
+                    const hamSube = String(seciliKomiser?.sehir || aktifSehir || 'izmir').toLowerCase();
+                    const subeYonetimAdi =
+                        hamSube === 'genelmerkez'
+                            ? 'Genel Merkez Yönetimine'
+                            : `${turkceBuyukHarf(hamSube)} Şube Yönetimine`;
+
+                    // Otomatik kapanma YOK: Kullanıcı "✓ TAMAM" butonuna basana kadar ekranda sabit kalır
                     setGonderimAnimasyon((prev) =>
                         prev
                             ? {
                                   ...prev,
                                   asama: 'tamamlandi',
-                                  baslik: gorevBitti
-                                      ? 'GÖREV VE RAPOR TAMAMLANDI!'
-                                      : kayitTuru === 'detayli'
-                                      ? 'RAPOR YÖNETİME İLETİLDİ!'
-                                      : 'HIZLI SKOR YÖNETİME İLETİLDİ!',
-                                  altMesaj: gorevBitti
-                                      ? 'Skor ve TFF raporunuz eksiksiz ulaştı. Maç Görev Kartınızdan kaldırılıp Geçmiş Maç Arşivine taşındı.'
-                                      : kayitTuru === 'detayli'
-                                      ? 'TFF Detaylı Resmi Tutanağı ve tüm evraklar Şube Yönetimine başarıyla kaydedildi.'
-                                      : 'Skorunuz ulaştı. Detaylı raporu da gönderdiğinizde maç Görev Kartınızdan otomatik kalkacaktır.'
+                                  baslik: kayitTuru === 'detayli'
+                                      ? (oncedenDetayliVar ? 'RAPORUNUZ GÜNCELLENDİ!' : 'SKOR VE RAPOR GÖREVİNİZ TAMAMLANDI!')
+                                      : (oncedenSkorVar ? 'HIZLI SKORUNUZ GÜNCELLENDİ!' : 'HIZLI SKORUNUZ GÖNDERİLDİ!'),
+                                  altMesaj: kayitTuru === 'detayli'
+                                      ? `✅ Hızlı skor göreviniz ve müsabaka raporu göreviniz eksiksiz tamamlanarak ${subeYonetimAdi} iletilmiştir.`
+                                      : (gorevBitti
+                                          ? `✅ Hızlı skorunuz ${subeYonetimAdi} başarıyla gönderildi ve bu müsabaka için bildirim göreviniz tamamlandı.`
+                                          : `✅ Hızlı skorunuz ${subeYonetimAdi} gönderildi.\n📌 Sıradaki göreviniz: Daha sonra en kısa sürede müsabaka raporunuzu da tamamlayıp göndermeniz gerekmektedir.`),
+                                  whatsappRehberNotu: kayitTuru === 'detayli'
+                                      ? '💡 (Hatırlatma: Eğer henüz göndermemiş iseniz, bu maçın hızlı skorunu aşağıdaki butondan tekrar kopyalayıp hiç yazı yazmadan WhatsApp grubunuza yapıştırabilirsiniz.)'
+                                      : '📲 Şimdi hızlı skoru WhatsApp grubunuzda paylaşmak için aşağıdaki "WHATSAPP İÇİN KOPYALA" butonuna basın; hiç yazı yazmadan direkt WhatsApp grubunuza yapıştırarak maçı raporlayınız:',
+                                  whatsappMetni: hazirWhatsappMetni
                               }
                             : null
                     );
-
-                    await new Promise((resolve) => setTimeout(resolve, 1600));
-                    setGonderimAnimasyon(null);
                 } else {
                     setGonderimAnimasyon(null);
                     alert("Hata oluştu: " + error.message);
@@ -6295,7 +6371,13 @@ const [kucukHeader, setKucukHeader] = useState(false);
                 {ekranIcerigi}
                 <GonderimAnimasyonModal
                     durum={gonderimAnimasyon}
-                    onKapat={() => setGonderimAnimasyon(null)}
+                    onKapat={() => {
+                        const tamamlananMac = komiserMaclari.find((m: any) => m.id === acikSkorMacId);
+                        if (tamamlananMac && gorevTamamlandiMi(tamamlananMac)) {
+                            skorFormunuSifirla();
+                        }
+                        setGonderimAnimasyon(null);
+                    }}
                 />
                 {sifremiUnuttumAcik && (
                     <div className="fixed inset-0 bg-black/80 z-[120] flex items-center justify-center p-4 backdrop-blur-sm">
