@@ -976,6 +976,1493 @@ const AkilliKisiSecici = ({
 
 
 
+// ============================================================================
+// 🏟️ SIFIRA SIFIR TAM EKRAN İHRAÇ, TUTANAK VE RAPOR KOMUTA STÜDYOSU
+// ============================================================================
+const KULUBE_IHRAC_GOREVLERI = [
+    'YÖNETİCİ',
+    'TEKNİK SORUMLU',
+    'ANTRENÖR',
+    'KALECİ ANTRENÖRÜ',
+    'MASÖR',
+    'DOKTOR'
+];
+
+interface IhracGirisStudyosuProps {
+    acik: boolean;
+    kulupAdi: string;
+    takimTipi: 'ev' | 'mis';
+    mevcutKayit: { forma: string; isim: string; lisans: string } | null;
+    duzenlemeMi: boolean;
+    onKapat: () => void;
+    onKaydet: (kayit: { forma: string; isim: string; lisans: string }, yeniEkleDevam: boolean) => void;
+    onSil?: () => void;
+}
+
+const IhracGirisStudyosuModal = ({
+    acik,
+    kulupAdi,
+    takimTipi,
+    mevcutKayit,
+    duzenlemeMi,
+    onKapat,
+    onKaydet,
+    onSil
+}: IhracGirisStudyosuProps) => {
+    const [kisiTuru, setKisiTuru] = useState<'futbolcu' | 'gorevli'>('futbolcu');
+    const [formaNo, setFormaNo] = useState('');
+    const [seciliGorev, setSeciliGorev] = useState('TEKNİK SORUMLU');
+    const [isim, setIsim] = useState('');
+    const [lisans, setLisans] = useState('');
+    const [vpBoyut, setVpBoyut] = useState<{ top: number; height: number } | null>(null);
+    const formaInputRef = React.useRef<HTMLInputElement>(null);
+    const isimInputRef = React.useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        if (!acik) return;
+        const gelenForma = String(mevcutKayit?.forma || '').trim();
+        if (gelenForma && KULUBE_IHRAC_GOREVLERI.includes(gelenForma)) {
+            setKisiTuru('gorevli');
+            setSeciliGorev(gelenForma);
+            setFormaNo('');
+        } else {
+            setKisiTuru('futbolcu');
+            setFormaNo(gelenForma);
+            setSeciliGorev('TEKNİK SORUMLU');
+        }
+        setIsim(String(mevcutKayit?.isim || ''));
+        setLisans(String(mevcutKayit?.lisans || ''));
+    }, [acik, mevcutKayit]);
+
+    useEffect(() => {
+        if (!acik || typeof window === 'undefined') return;
+        const oncekiOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+
+        const guncelleVp = () => {
+            const vv = window.visualViewport;
+            if (vv) setVpBoyut({ top: vv.offsetTop, height: vv.height });
+            else setVpBoyut({ top: 0, height: window.innerHeight });
+        };
+        guncelleVp();
+        const vv = window.visualViewport;
+        if (vv) {
+            vv.addEventListener('resize', guncelleVp);
+            vv.addEventListener('scroll', guncelleVp);
+        }
+        window.addEventListener('resize', guncelleVp);
+
+        return () => {
+            document.body.style.overflow = oncekiOverflow;
+            if (vv) {
+                vv.removeEventListener('resize', guncelleVp);
+                vv.removeEventListener('scroll', guncelleVp);
+            }
+            window.removeEventListener('resize', guncelleVp);
+        };
+    }, [acik]);
+
+    if (!acik || typeof document === 'undefined') return null;
+
+    const kaydetIslemi = (yeniEkleDevam: boolean) => {
+        const nihaiForma = kisiTuru === 'futbolcu' ? formaNo.trim() : seciliGorev;
+        const nihaiIsim = turkceBuyukHarf(isim).replace(/\s+/g, ' ').trim();
+        const nihaiLisans = turkceBuyukHarf(lisans).replace(/\s+/g, '').trim();
+
+        if (!nihaiForma && !nihaiIsim) {
+            alert('⚠️ Lütfen forma numarası / görev seçin veya ihraç edilen kişinin adını yazın.');
+            return;
+        }
+
+        onKaydet({ forma: nihaiForma, isim: nihaiIsim, lisans: nihaiLisans }, yeniEkleDevam);
+
+        if (yeniEkleDevam) {
+            setFormaNo('');
+            setIsim('');
+            setLisans('');
+            setTimeout(() => {
+                if (kisiTuru === 'futbolcu') formaInputRef.current?.focus();
+                else isimInputRef.current?.focus();
+            }, 50);
+        }
+    };
+
+    const hizliFormalar = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '14', '17', '20', '21', '25', '53', '61', '77', '99'];
+
+    return createPortal(
+        <div
+            style={vpBoyut ? { top: `${vpBoyut.top}px`, height: `${vpBoyut.height}px` } : { top: 0, height: '100dvh' }}
+            className="fixed left-0 right-0 z-[99999] bg-[#050811] text-white flex flex-col w-full overflow-hidden font-sans"
+        >
+            {/* ÜST BAR */}
+            <div className="shrink-0 bg-slate-950 border-b border-red-900/60 px-4 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                        <span className="inline-block w-3 h-4 bg-red-600 rounded-sm shadow-[0_0_10px_rgba(220,38,38,0.8)]"></span>
+                        <span className="text-[11px] font-black tracking-widest text-red-400 uppercase">
+                            {takimTipi === 'ev' ? 'EV SAHİBİ İHRAÇ KAYDI' : 'MİSAFİR KULÜP İHRAÇ KAYDI'}
+                        </span>
+                    </div>
+                    <h3 className="text-sm md:text-base font-black text-white truncate mt-0.5">
+                        {turkceBuyukHarf(kulupAdi)}
+                    </h3>
+                </div>
+                <button
+                    type="button"
+                    onClick={onKapat}
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-black text-xs px-4 py-2.5 rounded-xl shrink-0"
+                >
+                    ✕ KAPAT
+                </button>
+            </div>
+
+            {/* ORTA KAYDIRILABİLİR TAM SATIR GİRİŞ ALANI */}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-5 max-w-2xl w-full mx-auto">
+                {/* 1. KİŞİ TÜRÜ SEÇİMİ */}
+                <div>
+                    <label className="block text-[11px] font-black text-slate-400 tracking-widest uppercase mb-2">
+                        1. İHRAÇ EDİLEN KİŞİ
+                    </label>
+                    <div className="grid grid-cols-2 gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
+                        <button
+                            type="button"
+                            onClick={() => setKisiTuru('futbolcu')}
+                            className={`py-3 px-3 rounded-xl font-black text-xs tracking-wider transition-all ${
+                                kisiTuru === 'futbolcu'
+                                    ? 'bg-red-600 text-white shadow-lg'
+                                    : 'text-slate-400 hover:text-white'
+                            }`}
+                        >
+                            ⚽ FUTBOLCU (FORMA)
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setKisiTuru('gorevli')}
+                            className={`py-3 px-3 rounded-xl font-black text-xs tracking-wider transition-all ${
+                                kisiTuru === 'gorevli'
+                                    ? 'bg-amber-600 text-white shadow-lg'
+                                    : 'text-slate-400 hover:text-white'
+                            }`}
+                        >
+                            👔 KULÜBE / GÖREVLİ
+                        </button>
+                    </div>
+                </div>
+
+                {/* FORMA NUMARASI VEYA GÖREV SEÇİMİ */}
+                {kisiTuru === 'futbolcu' ? (
+                    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                        <label className="block text-[11px] font-black text-red-400 tracking-widest uppercase mb-2">
+                            FORMA NUMARASI (0 - 99)
+                        </label>
+                        <input
+                            ref={formaInputRef}
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={2}
+                            value={formaNo}
+                            onChange={(e) => setFormaNo(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+                            placeholder="Örn: 99"
+                            className="w-full bg-slate-950 border-2 border-slate-700 focus:border-red-500 rounded-xl py-3.5 px-4 text-center text-2xl font-black text-white outline-none tracking-widest"
+                        />
+                        <div className="mt-3">
+                            <span className="block text-[10px] font-bold text-slate-500 mb-1.5">HIZLI FORMA SEÇİMİ:</span>
+                            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
+                                {hizliFormalar.map((no) => (
+                                    <button
+                                        key={`hf-${no}`}
+                                        type="button"
+                                        onClick={() => setFormaNo(no)}
+                                        className={`min-w-[42px] h-10 rounded-lg font-black text-xs shrink-0 border transition-all ${
+                                            formaNo === no
+                                                ? 'bg-red-600 border-red-400 text-white shadow-md'
+                                                : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
+                                        }`}
+                                    >
+                                        {no}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                        <label className="block text-[11px] font-black text-amber-400 tracking-widest uppercase mb-2.5">
+                            KULÜBE GÖREVİNİ SEÇİN
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                            {KULUBE_IHRAC_GOREVLERI.map((grv) => (
+                                <button
+                                    key={grv}
+                                    type="button"
+                                    onClick={() => setSeciliGorev(grv)}
+                                    className={`py-3.5 px-3 rounded-xl font-black text-xs border text-center transition-all ${
+                                        seciliGorev === grv
+                                            ? 'bg-amber-600 border-amber-400 text-white shadow-md'
+                                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
+                                    }`}
+                                >
+                                    {grv}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* 2. ADI SOYADI — BOYDAN BOYA TAM SATIR */}
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                    <label className="block text-[11px] font-black text-blue-400 tracking-widest uppercase mb-2">
+                        2. İHRAÇ EDİLENİN ADI SOYADI
+                    </label>
+                    <input
+                        ref={isimInputRef}
+                        type="text"
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        value={isim}
+                        onChange={(e) => setIsim(turkceBuyukHarf(e.target.value))}
+                        placeholder="Adı ve Soyadını tam yazınız..."
+                        className="w-full bg-slate-950 border-2 border-slate-700 focus:border-blue-500 rounded-xl py-4 px-4 text-base font-black text-white outline-none placeholder:text-slate-600 placeholder:font-bold"
+                    />
+                </div>
+
+                {/* 3. LİSANS NUMARASI — BOYDAN BOYA TAM SATIR */}
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                    <label className="block text-[11px] font-black text-amber-400 tracking-widest uppercase mb-2">
+                        3. TFF LİSANS NUMARASI
+                    </label>
+                    <input
+                        type="text"
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        value={lisans}
+                        onChange={(e) => setLisans(turkceBuyukHarf(e.target.value))}
+                        placeholder="Lisans numarasını giriniz..."
+                        className="w-full bg-slate-950 border-2 border-slate-700 focus:border-amber-400 rounded-xl py-4 px-4 text-base font-mono font-black tracking-widest text-amber-300 outline-none placeholder:text-slate-600 placeholder:font-sans placeholder:tracking-normal placeholder:font-bold"
+                    />
+                </div>
+            </div>
+
+            {/* ALT SABİT AKSİYON ÇUBUĞU */}
+            <div className="shrink-0 bg-slate-950 border-t border-slate-800 p-3">
+                <div className="max-w-2xl mx-auto flex gap-2.5">
+                    {duzenlemeMi ? (
+                        <>
+                            {onSil && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onSil();
+                                        onKapat();
+                                    }}
+                                    className="bg-red-950 hover:bg-red-900 text-red-300 border border-red-800 font-black text-xs px-4 py-4 rounded-xl shrink-0"
+                                >
+                                    🗑️ SİL
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => kaydetIslemi(false)}
+                                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs md:text-sm py-4 px-5 rounded-xl shadow-lg tracking-wider"
+                            >
+                                ✅ DEĞİŞİKLİĞİ KAYDET
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => kaydetIslemi(true)}
+                                className="flex-1 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-black text-[11px] md:text-xs py-4 px-3 rounded-xl tracking-wide"
+                            >
+                                ➕ KAYDET &amp; YENİ EKLE
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => kaydetIslemi(false)}
+                                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs md:text-sm py-4 px-4 rounded-xl shadow-lg tracking-wider"
+                            >
+                                ✅ KAYDET VE BİTİR
+                            </button>
+                        </>
+                    )}
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+};
+
+interface TutanakYazimStudyosuProps {
+    acik: boolean;
+    baslik: string;
+    altBaslik: string;
+    baslangicMetni: string;
+    onKapat: () => void;
+    onKaydet: (yeniMetin: string) => void;
+}
+
+const TutanakYazimStudyosuModal = ({
+    acik,
+    baslik,
+    altBaslik,
+    baslangicMetni,
+    onKapat,
+    onKaydet
+}: TutanakYazimStudyosuProps) => {
+    const [metin, setMetin] = useState('');
+    const [vpBoyut, setVpBoyut] = useState<{ top: number; height: number } | null>(null);
+    const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+
+    useEffect(() => {
+        if (acik) {
+            setMetin(baslangicMetni || '');
+            setTimeout(() => {
+                if (textareaRef.current) {
+                    textareaRef.current.focus();
+                    const len = textareaRef.current.value.length;
+                    textareaRef.current.setSelectionRange(len, len);
+                }
+            }, 60);
+        }
+    }, [acik, baslangicMetni]);
+
+    useEffect(() => {
+        if (!acik || typeof window === 'undefined') return;
+        const oncekiOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+
+        const guncelleVp = () => {
+            const vv = window.visualViewport;
+            if (vv) setVpBoyut({ top: vv.offsetTop, height: vv.height });
+            else setVpBoyut({ top: 0, height: window.innerHeight });
+        };
+        guncelleVp();
+        const vv = window.visualViewport;
+        if (vv) {
+            vv.addEventListener('resize', guncelleVp);
+            vv.addEventListener('scroll', guncelleVp);
+        }
+        window.addEventListener('resize', guncelleVp);
+
+        return () => {
+            document.body.style.overflow = oncekiOverflow;
+            if (vv) {
+                vv.removeEventListener('resize', guncelleVp);
+                vv.removeEventListener('scroll', guncelleVp);
+            }
+            window.removeEventListener('resize', guncelleVp);
+        };
+    }, [acik]);
+
+    if (!acik || typeof document === 'undefined') return null;
+
+    const kalipEkle = (kalip: string) => {
+        setMetin((prev) => {
+            const temiz = prev ? (prev.endsWith(' ') || prev.endsWith('\n') ? prev : `${prev} `) : '';
+            return `${temiz}${kalip}`;
+        });
+        setTimeout(() => textareaRef.current?.focus(), 30);
+    };
+
+    const hazirKaliplar = [
+        "Müsabakanın ... dakikasında ",
+        "Müsabakanın bitiş düdüğünün ardından ",
+        "forma numaralı oyuncu ",
+        "hakeme yönelik itirazları nedeniyle ihraç edilmiştir. ",
+        "Müsabaka olaysız tamamlanmıştır."
+    ];
+
+    return createPortal(
+        <div
+            style={vpBoyut ? { top: `${vpBoyut.top}px`, height: `${vpBoyut.height}px` } : { top: 0, height: '100dvh' }}
+            className="fixed left-0 right-0 z-[99999] bg-[#050811] text-white flex flex-col w-full overflow-hidden font-sans"
+        >
+            {/* ÜST BAR */}
+            <div className="shrink-0 bg-slate-950 border-b border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                    <div className="text-[10px] font-black tracking-widest text-amber-400 uppercase truncate">
+                        ✍️ {baslik} ({metin.length} KARAKTER)
+                    </div>
+                    <div className="text-xs font-bold text-slate-300 truncate">{altBaslik}</div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={onKapat}
+                        className="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black px-3 py-2 rounded-xl border border-slate-700"
+                    >
+                        İPTAL
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            onKaydet(metin);
+                            onKapat();
+                        }}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black px-4 py-2 rounded-xl shadow-lg tracking-wider"
+                    >
+                        ✅ KAYDET
+                    </button>
+                </div>
+            </div>
+
+            {/* HIZLI CÜMLE KALIPLARI ŞERİDİ */}
+            <div className="shrink-0 bg-slate-900 border-b border-slate-800 px-3 py-2 flex items-center gap-2 overflow-x-auto scrollbar-hide">
+                <span className="text-[10px] font-black text-slate-500 shrink-0">HIZLI EKLE:</span>
+                {hazirKaliplar.map((k, idx) => (
+                    <button
+                        key={`kalip-${idx}`}
+                        type="button"
+                        onClick={() => kalipEkle(k)}
+                        className="bg-slate-950 hover:bg-slate-800 text-amber-300 border border-slate-700 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0"
+                    >
+                        + {k.trim()}
+                    </button>
+                ))}
+            </div>
+
+            {/* SIFIRA SIFIR TAM EKRAN YAZIM ALANI */}
+            <textarea
+                ref={textareaRef}
+                value={metin}
+                onChange={(e) => setMetin(e.target.value)}
+                placeholder="Müsabaka öncesi, sırası ve sonrasındaki tüm olayları, dakika, forma numarası ve eylem detaylarıyla buraya rahatça yazınız..."
+                className="flex-1 w-full bg-[#070b14] text-slate-100 font-serif text-base leading-relaxed p-4 outline-none resize-none overscroll-contain placeholder:text-slate-600 placeholder:font-sans"
+            />
+        </div>,
+        document.body
+    );
+};
+
+const RaporKomutaStudyosu = (props: any) => {
+    const {
+        mac,
+        seciliKomiser,
+        aktifSehir,
+        macDurumu,
+        setMacDurumu,
+        olayDurumu,
+        setOlayDurumu,
+        evSkor,
+        setEvSkor,
+        misafirSkor,
+        setMisafirSkor,
+        skorSecenekleri,
+        raporNotu,
+        handleHizliNotChange,
+        raporDetay,
+        setRaporDetay,
+        raporDetayGuncelle,
+        gelisimGuncelle,
+        hakemListesi,
+        setHakemListesi,
+        gozlemciListesi,
+        setGozlemciListesi,
+        ekRaporFotolar,
+        ekRaporDosyalar,
+        handleFotoYukle,
+        handleAkilliPdfYukle,
+        ekRaporEkle,
+        ekRaporSil,
+        ekRaporGuncelle,
+        skorKaydediliyor,
+        skorRaporunuGonder,
+        raporGonderilmis,
+        detayliGoster,
+        detayliGonderilmis,
+        onizlemeModu,
+        setOnizlemeModu,
+        renderTffRaporu,
+        tffTutanakIndir
+    } = props;
+
+    const [ihracModal, setIhracModal] = useState<{ takim: 'ev' | 'mis'; index: number | null } | null>(null);
+    const [yazimModal, setYazimModal] = useState<{ tip: 'ana' | 'ek'; ekId?: number; baslik: string } | null>(null);
+
+    const hakemModu = String(getHakemGosterimModu(mac?.kategori_adi));
+    const raporTuru = raporTurunuBelirle(mac?.kategori_adi);
+    const ortakOlayMetni = (raporDetay?.tff_not && String(raporDetay.tff_not).trim() !== '')
+        ? String(raporDetay.tff_not)
+        : String(raporNotu || '');
+
+    const temizIhracListesiAl = (alan: 'ihrac_ev' | 'ihrac_mis') => {
+        const ham = Array.isArray(raporDetay?.[alan]) ? raporDetay[alan] : [];
+        return ham.filter(
+            (x: any) =>
+                x &&
+                (String(x.forma || '').trim() !== '' ||
+                    String(x.isim || '').trim() !== '' ||
+                    String(x.lisans || '').trim() !== '')
+        );
+    };
+
+    const doluEvIhraclar = temizIhracListesiAl('ihrac_ev');
+    const doluMisIhraclar = temizIhracListesiAl('ihrac_mis');
+
+    const ihracKaydetHandler = (
+        takim: 'ev' | 'mis',
+        duzenlenenIndex: number | null,
+        yeniKayit: { forma: string; isim: string; lisans: string },
+        yeniEkleDevam: boolean
+    ) => {
+        const alan = takim === 'ev' ? 'ihrac_ev' : 'ihrac_mis';
+        setRaporDetay((prev: any) => {
+            const mevcutDolu = (Array.isArray(prev?.[alan]) ? prev[alan] : []).filter(
+                (x: any) =>
+                    x &&
+                    (String(x.forma || '').trim() !== '' ||
+                        String(x.isim || '').trim() !== '' ||
+                        String(x.lisans || '').trim() !== '')
+            );
+            const guncel = [...mevcutDolu];
+            if (duzenlenenIndex !== null && duzenlenenIndex >= 0 && duzenlenenIndex < guncel.length) {
+                guncel[duzenlenenIndex] = yeniKayit;
+            } else {
+                guncel.push(yeniKayit);
+            }
+            return { ...prev, [alan]: guncel.length > 0 ? guncel : [{ forma: '', isim: '', lisans: '' }] };
+        });
+
+        if (yeniEkleDevam) {
+            setIhracModal({ takim, index: null });
+        } else {
+            setIhracModal(null);
+        }
+    };
+
+    const ihracSilHandler = (takim: 'ev' | 'mis', silIndex: number) => {
+        const alan = takim === 'ev' ? 'ihrac_ev' : 'ihrac_mis';
+        setRaporDetay((prev: any) => {
+            const mevcutDolu = (Array.isArray(prev?.[alan]) ? prev[alan] : []).filter(
+                (x: any) =>
+                    x &&
+                    (String(x.forma || '').trim() !== '' ||
+                        String(x.isim || '').trim() !== '' ||
+                        String(x.lisans || '').trim() !== '')
+            );
+            const kalan = mevcutDolu.filter((_: any, idx: number) => idx !== silIndex);
+            return { ...prev, [alan]: kalan.length > 0 ? kalan : [{ forma: '', isim: '', lisans: '' }] };
+        });
+    };
+
+    const renderSecici = (tip: 'hakem' | 'gozlemci', alan: string, etiket: string, renkSinifi = 'text-slate-400') => (
+        <div className="py-2.5 first:pt-0 last:pb-0">
+            <label className={`block text-[11px] font-black tracking-wider uppercase mb-1.5 ${renkSinifi}`}>{etiket}</label>
+            <AkilliKisiSecici
+                tip={tip}
+                deger={raporDetay?.[alan] || ''}
+                liste={tip === 'hakem' ? hakemListesi : gozlemciListesi}
+                sehir={seciliKomiser?.sehir || aktifSehir || 'izmir'}
+                tema="koyu"
+                onChange={(yeniDeger) => raporDetayGuncelle(alan, yeniDeger)}
+                onYeniKaydedildi={(yeniIsim) => {
+                    if (tip === 'hakem') {
+                        setHakemListesi((prev: string[]) =>
+                            prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
+                                ? prev
+                                : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
+                        );
+                    } else {
+                        setGozlemciListesi((prev: string[]) =>
+                            prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
+                                ? prev
+                                : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
+                        );
+                    }
+                }}
+            />
+        </div>
+    );
+
+    const renderIhracBolumu = (takim: 'ev' | 'mis', kulupAdi: string, liste: any[]) => (
+        <div className="bg-[#0c1222] border-y sm:border border-slate-800/90 sm:rounded-2xl px-4 py-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                        <span className="inline-block w-2.5 h-3.5 bg-red-600 rounded-sm"></span>
+                        <span className="text-[10px] font-black tracking-widest text-red-400 uppercase">
+                            {takim === 'ev' ? 'EV SAHİBİ İHRAÇLAR' : 'MİSAFİR KULÜP İHRAÇLAR'}
+                        </span>
+                        {liste.length > 0 && (
+                            <span className="bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+                                {liste.length}
+                            </span>
+                        )}
+                    </div>
+                    <h5 className="text-xs md:text-sm font-black text-white truncate mt-0.5">
+                        {turkceBuyukHarf(kulupAdi)}
+                    </h5>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setIhracModal({ takim, index: null })}
+                    className="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-black text-xs px-3.5 py-2.5 rounded-xl shadow-md flex items-center gap-1.5 shrink-0"
+                >
+                    <span>➕</span>
+                    <span>İHRAÇ EKLE</span>
+                </button>
+            </div>
+
+            {liste.length === 0 ? (
+                <div
+                    onClick={() => setIhracModal({ takim, index: null })}
+                    className="border border-dashed border-slate-800 hover:border-slate-700 bg-slate-950/50 rounded-xl py-3 px-3 text-center text-[11px] font-bold text-slate-500 cursor-pointer"
+                >
+                    Kayıtlı ihraç yok. Kırmızı kart varsa eklemek için dokunun.
+                </div>
+            ) : (
+                <div className="space-y-2">
+                    {liste.map((item: any, idx: number) => {
+                        const isimEksik = !item.isim || String(item.isim).trim() === '';
+                        const lisansEksik = !item.lisans || String(item.lisans).trim() === '';
+                        return (
+                            <div
+                                key={`ihrac-kart-${takim}-${idx}`}
+                                onClick={() => setIhracModal({ takim, index: idx })}
+                                className="w-full bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-red-500/50 rounded-xl p-3 flex items-center justify-between gap-3 cursor-pointer transition-all"
+                            >
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <div className="bg-red-600/20 border border-red-500/50 text-red-300 font-black px-2.5 py-2 rounded-lg text-center min-w-[48px] shrink-0">
+                                        <span className={`block leading-tight ${String(item.forma || '').length > 3 ? 'text-[9px]' : 'text-sm'}`}>
+                                            {item.forma ? (KULUBE_IHRAC_GOREVLERI.includes(item.forma) ? item.forma : `#${item.forma}`) : '?'}
+                                        </span>
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className={`text-xs md:text-sm font-black truncate ${isimEksik ? 'text-amber-400' : 'text-white'}`}>
+                                            {isimEksik ? '✍️ İsim Yazmak İçin Dokunun...' : item.isim}
+                                        </div>
+                                        <div className={`text-[11px] font-mono font-bold mt-0.5 truncate ${lisansEksik ? 'text-slate-500' : 'text-cyan-300'}`}>
+                                            {lisansEksik ? 'Lisans No: Girilmedi (Dokun)' : `Lisans No: ${item.lisans}`}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="bg-slate-800 text-blue-300 border border-slate-700 text-[10px] font-black px-2.5 py-1.5 rounded-lg">
+                                        DÜZENLE
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            ihracSilHandler(takim, idx);
+                                        }}
+                                        className="bg-red-950/80 hover:bg-red-700 text-red-300 hover:text-white border border-red-900/60 text-xs font-black px-2.5 py-1.5 rounded-lg"
+                                        title="İhracı Sil"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
+
+    const duzenlenenIhracKaydi =
+        ihracModal && ihracModal.index !== null
+            ? (ihracModal.takim === 'ev' ? doluEvIhraclar[ihracModal.index] : doluMisIhraclar[ihracModal.index]) || null
+            : null;
+
+    const aktifEkRaporObj =
+        yazimModal?.tip === 'ek' && yazimModal.ekId !== undefined
+            ? (Array.isArray(raporDetay?.ek_raporlar) ? raporDetay.ek_raporlar : []).find((r: any) => r.id === yazimModal.ekId)
+            : null;
+
+    return (
+        <div className="w-full bg-[#070b14] text-white border-t-2 border-slate-900 sm:rounded-b-2xl overflow-hidden animate-fade-in-down">
+            {/* ================================================================= */}
+            {/* 1. BÖLÜM: HIZLI SKOR VE MAÇ DURUMU                                 */}
+            {/* ================================================================= */}
+            <div className="px-3.5 py-5 sm:p-6 border-b-8 border-[#03050a]">
+                <div className="flex items-center justify-between mb-4">
+                    <h4 className="font-black text-white text-xs sm:text-sm tracking-widest uppercase flex items-center gap-2">
+                        <span className="text-base">⚡</span> {detayliGoster ? '1. HIZLI SKOR VE MAÇ DURUMU' : 'SKOR VE OLAY BİLDİRİMİ'}
+                    </h4>
+                    {raporGonderilmis && (
+                        <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-black px-2.5 py-0.5 rounded-full">
+                            ✓ SKOR İLETİLDİ
+                        </span>
+                    )}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div>
+                        <label className="block text-[10px] font-black text-slate-400 tracking-widest uppercase mb-1.5">
+                            MÜSABAKA DURUMU
+                        </label>
+                        <select
+                            value={macDurumu}
+                            onChange={(e: any) => {
+                                const val = e.target.value;
+                                setMacDurumu(val);
+                                if (val === 'oynandi' && (olayDurumu === 'hava_muhalefeti' || olayDurumu === 'saha_sorunu')) {
+                                    setOlayDurumu('olaysiz');
+                                }
+                                if ((val === 'yarida_kaldi' || val === 'oynanmadi' || val === 'takimlar_cikmadi') && olayDurumu === 'olaysiz') {
+                                    setOlayDurumu('teknik_olay');
+                                }
+                            }}
+                            className={`w-full py-3.5 px-3 border-2 rounded-xl font-black text-xs sm:text-sm text-center cursor-pointer outline-none transition-colors ${
+                                macDurumu === ''
+                                    ? 'bg-red-950/60 border-red-500 text-red-200'
+                                    : 'bg-slate-900 border-slate-700 text-white focus:border-blue-500'
+                            }`}
+                        >
+                            <option value="" disabled>-- MÜSABAKA DURUMUNU SEÇİNİZ --</option>
+                            <option value="oynandi">MÜSABAKA TAMAMLANDI (OYNANDI)</option>
+                            <option value="yarida_kaldi">MÜSABAKA YARIDA KALDI / TATİL EDİLDİ</option>
+                            <option value="oynanmadi">MÜSABAKA OYNANMADI</option>
+                            <option value="takimlar_cikmadi">TAKIM(LAR) SAHAYA ÇIKMADI</option>
+                        </select>
+
+                        {macDurumu === 'oynandi' && (
+                            <div className="mt-3 bg-[#0c1222] border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-2">
+                                <div className="flex-1 flex flex-col items-center min-w-0">
+                                    <span className="text-[10px] font-black text-slate-300 mb-2 w-full text-center truncate px-1">
+                                        {turkceBuyukHarf(mac?.ev_sahibi || '-')}
+                                    </span>
+                                    <select
+                                        value={evSkor}
+                                        onChange={(e: any) => setEvSkor(e.target.value)}
+                                        className="w-20 h-14 text-center text-2xl font-black bg-slate-950 text-white border-2 border-slate-700 focus:border-blue-500 rounded-xl cursor-pointer outline-none"
+                                    >
+                                        <option value="" disabled>-</option>
+                                        {skorSecenekleri.map((s: string) => (
+                                            <option key={`ev-k-${s}`} value={s}>{s}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <span className="text-2xl font-black text-slate-600">:</span>
+                                <div className="flex-1 flex flex-col items-center min-w-0">
+                                    <span className="text-[10px] font-black text-slate-300 mb-2 w-full text-center truncate px-1">
+                                        {turkceBuyukHarf(mac?.misafir_takim || '-')}
+                                    </span>
+                                    <select
+                                        value={misafirSkor}
+                                        onChange={(e: any) => setMisafirSkor(e.target.value)}
+                                        className="w-20 h-14 text-center text-2xl font-black bg-slate-950 text-white border-2 border-slate-700 focus:border-blue-500 rounded-xl cursor-pointer outline-none"
+                                    >
+                                        <option value="" disabled>-</option>
+                                        {skorSecenekleri.map((s: string) => (
+                                            <option key={`mis-k-${s}`} value={s}>{s}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+                        )}
+
+                        {macDurumu !== '' && macDurumu !== 'oynandi' && (
+                            <div className="mt-3 bg-amber-950/40 border border-amber-700/50 rounded-xl p-3.5 text-center text-xs font-bold text-amber-200">
+                                Müsabaka normal tamamlanmadığı için skor seçimi kapatılmıştır. Sebebini olay tutanağına yazınız.
+                            </div>
+                        )}
+                    </div>
+
+                    {getAnaKategori(mac?.kategori_adi) !== 'profesyonel' && (
+                        <div>
+                            <label className="block text-[10px] font-black text-slate-400 tracking-widest uppercase mb-1.5">
+                                SAHA OLAY DURUMU
+                            </label>
+                            <div className="grid grid-cols-3 gap-2 mb-2">
+                                <button
+                                    type="button"
+                                    onClick={() => { if (macDurumu === 'oynandi' || macDurumu === '') setOlayDurumu('olaysiz'); }}
+                                    disabled={macDurumu === 'yarida_kaldi' || macDurumu === 'oynanmadi' || macDurumu === 'takimlar_cikmadi'}
+                                    className={`py-3 px-2 rounded-xl font-black border-2 text-xs transition-all min-h-[58px] ${
+                                        macDurumu === 'yarida_kaldi' || macDurumu === 'oynanmadi' || macDurumu === 'takimlar_cikmadi'
+                                            ? 'opacity-30 cursor-not-allowed bg-slate-900 border-slate-800 text-slate-500'
+                                            : olayDurumu === 'olaysiz'
+                                            ? 'bg-emerald-600 border-emerald-400 text-white shadow-md'
+                                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                                    }`}
+                                >
+                                    OLAYSIZ
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setOlayDurumu('teknik_olay')}
+                                    className={`py-3 px-2 rounded-xl font-black border-2 transition-all min-h-[58px] flex flex-col items-center justify-center ${
+                                        olayDurumu === 'teknik_olay'
+                                            ? 'bg-amber-600 border-amber-400 text-white shadow-md'
+                                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                                    }`}
+                                >
+                                    <span className="text-xs">TEKNİK</span>
+                                    <span className="text-[9px] opacity-85">(İhraç vb.)</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setOlayDurumu('emniyetlik_olay')}
+                                    className={`py-3 px-2 rounded-xl font-black border-2 transition-all min-h-[58px] flex flex-col items-center justify-center ${
+                                        olayDurumu === 'emniyetlik_olay'
+                                            ? 'bg-red-600 border-red-400 text-white shadow-md'
+                                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                                    }`}
+                                >
+                                    <span className="text-xs">EMNİYET</span>
+                                    <span className="text-[9px] opacity-85">(Kavga vb.)</span>
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => { if (macDurumu !== 'oynandi') setOlayDurumu('hava_muhalefeti'); }}
+                                    disabled={macDurumu === 'oynandi'}
+                                    className={`py-2.5 px-2 rounded-xl font-black border text-[10px] ${
+                                        macDurumu === 'oynandi'
+                                            ? 'opacity-30 cursor-not-allowed bg-slate-900 border-slate-800 text-slate-600'
+                                            : olayDurumu === 'hava_muhalefeti'
+                                            ? 'bg-blue-600 border-blue-400 text-white'
+                                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                                    }`}
+                                >
+                                    ☁️ HAVA MUHALEFETİ
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { if (macDurumu !== 'oynandi') setOlayDurumu('saha_sorunu'); }}
+                                    disabled={macDurumu === 'oynandi'}
+                                    className={`py-2.5 px-2 rounded-xl font-black border text-[10px] ${
+                                        macDurumu === 'oynandi'
+                                            ? 'opacity-30 cursor-not-allowed bg-slate-900 border-slate-800 text-slate-600'
+                                            : olayDurumu === 'saha_sorunu'
+                                            ? 'bg-blue-600 border-blue-400 text-white'
+                                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                                    }`}
+                                >
+                                    🏟️ TESİS SORUNU
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                {/* OLAYLI MAÇSA VEYA DETAYLI RAPOR YOKSA HIZLI NOT ÖNİZLEME TETİKLEYİCİSİ */}
+                {(!detayliGoster || olayDurumu !== 'olaysiz' || (macDurumu !== '' && macDurumu !== 'oynandi')) && (
+                    <div
+                        onClick={() =>
+                            setYazimModal({
+                                tip: 'ana',
+                                baslik: 'SAHA OLAYLARI VE TUTANAK METNİ',
+                                ekId: undefined
+                            })
+                        }
+                        className={`mt-4 p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
+                            olayDurumu !== 'olaysiz' && ortakOlayMetni.trim() === ''
+                                ? 'bg-red-950/40 border-red-500/80'
+                                : 'bg-[#0c1222] border-slate-800 hover:border-amber-500/60'
+                        }`}
+                    >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-[10px] font-black tracking-widest text-amber-400 uppercase">
+                                ✍️ OLAY AÇIKLAMASI / SİSTEM NOTU (YAZMAK İÇİN DOKUNUN)
+                            </span>
+                            <span className="bg-amber-500/20 text-amber-300 text-[10px] font-black px-2 py-0.5 rounded">
+                                TAM EKRAN AÇ ›
+                            </span>
+                        </div>
+                        <p className={`text-xs leading-relaxed line-clamp-2 ${ortakOlayMetni.trim() ? 'text-slate-200 font-serif' : 'text-slate-500 font-bold'}`}>
+                            {ortakOlayMetni.trim() || 'Olaylı veya tamamlanmayan müsabaka bildirdiniz. Olay özetini tam ekranda yazmak için buraya dokunun...'}
+                        </p>
+                    </div>
+                )}
+
+                <button
+                    type="button"
+                    onClick={() => skorRaporunuGonder(mac.id, 'hizli')}
+                    disabled={skorKaydediliyor}
+                    className={`w-full mt-4 py-4 rounded-xl font-black text-xs sm:text-sm tracking-widest shadow-lg transition-all ${
+                        macDurumu === ''
+                            ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                            : 'bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white'
+                    }`}
+                >
+                    {skorKaydediliyor
+                        ? '⚙️ GÖNDERİLİYOR...'
+                        : raporGonderilmis
+                        ? (detayliGoster ? '💾 HIZLI SKORU GÜNCELLE' : '💾 SKORU GÜNCELLE')
+                        : (detayliGoster ? '🚀 HIZLI SKORU YÖNETİME İLET' : '🚀 YÖNETİME İLET')}
+                </button>
+            </div>
+
+            {/* ================================================================= */}
+            {/* 2. BÖLÜM: DETAYLI RESMİ RAPOR STÜDYOSU (SIFIRA SIFIR TAM GENİŞLİK) */}
+            {/* ================================================================= */}
+            {detayliGoster && (
+                <div className={`divide-y-8 divide-[#03050a] ${macDurumu === '' ? 'opacity-40 pointer-events-none' : ''}`}>
+                    {/* 2A. HAKEM, GÖZLEMCİ, SAĞLIK VE EMNİYET */}
+                    <div className="px-3.5 py-5 sm:p-6">
+                        <h4 className="font-black text-blue-400 text-xs sm:text-sm tracking-widest uppercase mb-4 flex items-center gap-2">
+                            <span>⚖️</span> 2. HAKEM, GÖZLEMCİ VE SAHA PERSONELİ
+                        </h4>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 divide-y md:divide-y-0 divide-slate-800/70">
+                            {renderSecici('hakem', 'hakem', 'ORTA HAKEM', 'text-blue-300')}
+                            {hakemModu !== 'tek_hakem' && (
+                                <>
+                                    {renderSecici('hakem', 'y_hakem_1', '1. YARDIMCI HAKEM', 'text-slate-300')}
+                                    {renderSecici('hakem', 'y_hakem_2', '2. YARDIMCI HAKEM', 'text-slate-300')}
+                                </>
+                            )}
+                            {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') &&
+                                renderSecici('hakem', 'hakem_4', '4. HAKEM', 'text-slate-300')}
+                            {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'uc_ve_gozlemci') &&
+                                renderSecici('gozlemci', 'gozlemci', 'MÜSABAKA GÖZLEMCİSİ', 'text-purple-300')}
+                        </div>
+
+                        {/* SAĞLIK & EMNİYET BÜYÜK DOKUNMATİK SEGMENTLER */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5 pt-5 border-t border-slate-800">
+                            {/* SAĞLIK */}
+                            <div className="bg-[#0c1222] border border-slate-800 rounded-2xl p-3.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-black text-emerald-400 tracking-wider">🏥 SAĞLIK GÖREVLİSİ</span>
+                                    <div className="grid grid-cols-2 gap-1.5 w-40">
+                                        <button
+                                            type="button"
+                                            onClick={() => raporDetayGuncelle('saglik', 'var')}
+                                            className={`py-2 rounded-lg font-black text-xs border transition-all ${
+                                                raporDetay?.saglik === 'var'
+                                                    ? 'bg-emerald-600 border-emerald-400 text-white shadow'
+                                                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                                            }`}
+                                        >
+                                            ✓ VAR
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => raporDetayGuncelle('saglik', 'yok')}
+                                            className={`py-2 rounded-lg font-black text-xs border transition-all ${
+                                                raporDetay?.saglik === 'yok'
+                                                    ? 'bg-red-600 border-red-400 text-white shadow'
+                                                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                                            }`}
+                                        >
+                                            ✕ YOK
+                                        </button>
+                                    </div>
+                                </div>
+                                {raporDetay?.saglik === 'var' && (
+                                    <div className="mt-3 space-y-2 pt-3 border-t border-slate-800/80">
+                                        <input
+                                            type="text"
+                                            value={raporDetay?.saglik_adi || ''}
+                                            onChange={(e: any) => raporDetayGuncelle('saglik_adi', turkceBuyukHarf(e.target.value))}
+                                            placeholder="Sağlıkçı Adı Soyadı (Opsiyonel)"
+                                            className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 text-white text-sm font-bold px-3.5 py-3 rounded-xl outline-none"
+                                        />
+                                        <input
+                                            type="tel"
+                                            inputMode="tel"
+                                            value={raporDetay?.saglik_telefon || ''}
+                                            onChange={(e: any) => raporDetayGuncelle('saglik_telefon', e.target.value)}
+                                            placeholder="Telefon Numarası (Opsiyonel)"
+                                            className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 text-white text-sm font-bold px-3.5 py-3 rounded-xl outline-none"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* EMNİYET */}
+                            <div className="bg-[#0c1222] border border-slate-800 rounded-2xl p-3.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-black text-blue-400 tracking-wider">🚓 EMNİYET GÜCÜ</span>
+                                    <div className="grid grid-cols-2 gap-1.5 w-40">
+                                        <button
+                                            type="button"
+                                            onClick={() => raporDetayGuncelle('guvenlik', 'var')}
+                                            className={`py-2 rounded-lg font-black text-xs border transition-all ${
+                                                raporDetay?.guvenlik === 'var'
+                                                    ? 'bg-blue-600 border-blue-400 text-white shadow'
+                                                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                                            }`}
+                                        >
+                                            ✓ VAR
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => raporDetayGuncelle('guvenlik', 'yok')}
+                                            className={`py-2 rounded-lg font-black text-xs border transition-all ${
+                                                raporDetay?.guvenlik === 'yok'
+                                                    ? 'bg-red-600 border-red-400 text-white shadow'
+                                                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                                            }`}
+                                        >
+                                            ✕ YOK
+                                        </button>
+                                    </div>
+                                </div>
+                                {raporDetay?.guvenlik === 'var' && (
+                                    <div className="mt-3 space-y-2 pt-3 border-t border-slate-800/80">
+                                        <input
+                                            type="text"
+                                            value={raporDetay?.guvenlik_amiri || ''}
+                                            onChange={(e: any) => raporDetayGuncelle('guvenlik_amiri', turkceBuyukHarf(e.target.value))}
+                                            placeholder="Güvenlik Amiri Adı Soyadı (Opsiyonel)"
+                                            className="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 text-white text-sm font-bold px-3.5 py-3 rounded-xl outline-none"
+                                        />
+                                        <input
+                                            type="tel"
+                                            inputMode="tel"
+                                            value={raporDetay?.guvenlik_telefon || ''}
+                                            onChange={(e: any) => raporDetayGuncelle('guvenlik_telefon', e.target.value)}
+                                            placeholder="Telefon Numarası (Opsiyonel)"
+                                            className="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 text-white text-sm font-bold px-3.5 py-3 rounded-xl outline-none"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 2B. İHRAÇLAR (KIRMIZI KARTLAR) — TAM EKRAN STÜDYO TETİKLEYİCİLİ */}
+                    {raporTuru === 'amator' && (
+                        <div className="py-5 sm:p-6">
+                            <div className="px-3.5 sm:px-0 mb-3 flex items-center justify-between">
+                                <h4 className="font-black text-red-400 text-xs sm:text-sm tracking-widest uppercase flex items-center gap-2">
+                                    <span className="inline-block w-3 h-4 bg-red-600 rounded-sm"></span>
+                                    <span>3. İHRAÇLAR (KIRMIZI KARTLAR)</span>
+                                </h4>
+                                <span className="text-[10px] font-bold text-slate-400">Tam ekran giriş</span>
+                            </div>
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                {renderIhracBolumu('ev', mac?.ev_sahibi || 'EV SAHİBİ', doluEvIhraclar)}
+                                {renderIhracBolumu('mis', mac?.misafir_takim || 'MİSAFİR KULÜP', doluMisIhraclar)}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 2C. RESMİ SAHA OLAYLARI VE TUTANAK METNİ — TAM EKRAN EDİTÖR TETİKLEYİCİLİ */}
+                    <div className="px-3.5 py-5 sm:p-6">
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                            <h4 className="font-black text-amber-400 text-xs sm:text-sm tracking-widest uppercase">
+                                {raporTuru === 'amator' ? '4. SAHA OLAYLARI VE RESMİ TUTANAK' : '3. MÜSABAKA OLAYLARI VE AÇIKLAMA'}
+                            </h4>
+                            <span className="bg-slate-900 border border-slate-800 text-amber-300 text-[10px] font-black px-2.5 py-0.5 rounded-full">
+                                {ortakOlayMetni.length} Karakter
+                            </span>
+                        </div>
+
+                        <div
+                            onClick={() =>
+                                setYazimModal({
+                                    tip: 'ana',
+                                    baslik: 'RESMİ SAHA KOMİSERİ TUTANAĞI',
+                                    ekId: undefined
+                                })
+                            }
+                            className="w-full bg-[#0c1222] hover:bg-slate-900 border-2 border-slate-800 hover:border-amber-500/70 rounded-2xl p-4 cursor-pointer transition-all"
+                        >
+                            {ortakOlayMetni.trim() !== '' ? (
+                                <div className="font-serif text-sm text-amber-100 leading-relaxed whitespace-pre-wrap line-clamp-6">
+                                    {ortakOlayMetni}
+                                </div>
+                            ) : (
+                                <div className="py-4 text-center text-slate-400 text-xs font-bold">
+                                    Henüz olay metni girilmedi. Müsabaka olaysız ise boş bırakabilir, olay yaşandıysa tam ekran tutanak defterini açmak için dokunabilirsiniz.
+                                </div>
+                            )}
+                            <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between">
+                                <span className="text-[10px] font-bold text-slate-400">
+                                    {ortakOlayMetni.length > 1300 ? '📄 Çok sayfalı A4 akışı otomatik aktif' : 'Tam ekranda rahat yazım modu'}
+                                </span>
+                                <span className="bg-amber-600 hover:bg-amber-500 text-white font-black text-xs px-3.5 py-2 rounded-xl shadow">
+                                    ✍️ {ortakOlayMetni.trim() ? 'METNİ TAM EKRAN DÜZENLE' : 'TAM EKRANDA YAZ'}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 2D. GELİŞİM VE KADIN LİGLERİ EVRAK & KONTROL LİSTESİ */}
+                    {raporTuru === 'gelisim' && (
+                        <div className="px-3.5 py-5 sm:p-6 space-y-5">
+                            <h4 className="font-black text-purple-400 text-xs sm:text-sm tracking-widest uppercase">
+                                4. GELİŞİM / KADIN LİGİ EVRAKLAR VE SAHA KONTROLÜ
+                            </h4>
+
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                {/* EV SAHİBİ EVRAKLAR */}
+                                <div className="bg-[#0c1222] border border-slate-800 rounded-2xl p-4">
+                                    <h5 className="font-black text-xs text-blue-400 uppercase mb-3 truncate">
+                                        🏠 EV SAHİBİ: {turkceBuyukHarf(mac?.ev_sahibi)}
+                                    </h5>
+                                    <label className="cursor-pointer w-full bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/50 py-3 rounded-xl text-xs font-black tracking-wider flex items-center justify-center gap-2 mb-3">
+                                        <span>⚡ AKILLI PDF (ESAME + TEKNİK) YÜKLE</span>
+                                        <input type="file" accept="application/pdf" className="hidden" onChange={(e) => handleAkilliPdfYukle('ev', e)} />
+                                    </label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {[
+                                            { key: 'gelisim_ev_esame', label: '📸 ESAME (ZORUNLU)' },
+                                            { key: 'gelisim_ev_teknik', label: '📸 TEKNİK (ZORUNLU)' },
+                                            { key: 'gelisim_ev_yayin', label: '📹 YAYIN İZNİ' },
+                                            { key: 'gelisim_ev_foto', label: '📸 FOTO İZNİ' }
+                                        ].map((item) => {
+                                            const yuklu = Boolean(ekRaporFotolar[item.key] || ekRaporDosyalar[item.key]);
+                                            return (
+                                                <label
+                                                    key={item.key}
+                                                    className={`cursor-pointer py-3 px-2 rounded-xl text-[10px] font-black text-center border transition-all ${
+                                                        yuklu
+                                                            ? 'bg-emerald-950/70 border-emerald-500 text-emerald-300'
+                                                            : 'bg-slate-950 border-slate-800 text-slate-300'
+                                                    }`}
+                                                >
+                                                    {item.label} {yuklu ? '✅' : ''}
+                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle(item.key, e)} />
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {/* MİSAFİR EVRAKLAR */}
+                                <div className="bg-[#0c1222] border border-slate-800 rounded-2xl p-4">
+                                    <h5 className="font-black text-xs text-amber-400 uppercase mb-3 truncate">
+                                        🚌 MİSAFİR: {turkceBuyukHarf(mac?.misafir_takim)}
+                                    </h5>
+                                    <label className="cursor-pointer w-full bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/50 py-3 rounded-xl text-xs font-black tracking-wider flex items-center justify-center gap-2 mb-3">
+                                        <span>⚡ AKILLI PDF (ESAME + TEKNİK) YÜKLE</span>
+                                        <input type="file" accept="application/pdf" className="hidden" onChange={(e) => handleAkilliPdfYukle('mis', e)} />
+                                    </label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {[
+                                            { key: 'gelisim_mis_esame', label: '📸 ESAME (ZORUNLU)' },
+                                            { key: 'gelisim_mis_teknik', label: '📸 TEKNİK (ZORUNLU)' },
+                                            { key: 'gelisim_mis_yayin', label: '📹 YAYIN İZNİ' },
+                                            { key: 'gelisim_mis_foto', label: '📸 FOTO İZNİ' }
+                                        ].map((item) => {
+                                            const yuklu = Boolean(ekRaporFotolar[item.key] || ekRaporDosyalar[item.key]);
+                                            return (
+                                                <label
+                                                    key={item.key}
+                                                    className={`cursor-pointer py-3 px-2 rounded-xl text-[10px] font-black text-center border transition-all ${
+                                                        yuklu
+                                                            ? 'bg-emerald-950/70 border-emerald-500 text-emerald-300'
+                                                            : 'bg-slate-950 border-slate-800 text-slate-300'
+                                                    }`}
+                                                >
+                                                    {item.label} {yuklu ? '✅' : ''}
+                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle(item.key, e)} />
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* SAĞLIK VE SEDYECİ KARTLARI */}
+                            <div className="bg-[#0c1222] border border-slate-800 rounded-2xl p-4">
+                                <h5 className="font-black text-[11px] text-emerald-400 uppercase mb-3">🏥 SAĞLIK VE SAHA GÖREVLİ KARTLARI (OPSİYONEL)</h5>
+                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                                    {[
+                                        { key: 'gelisim_saglik', label: '👨‍⚕️ DOKTOR KARTI' },
+                                        { key: 'gelisim_att', label: '🚑 ATT KARTI' },
+                                        { key: 'gelisim_sedyeci1', label: '🦽 1. SEDYECİ' },
+                                        { key: 'gelisim_sedyeci2', label: '🦽 2. SEDYECİ' }
+                                    ].map((item) => {
+                                        const yuklu = Boolean(ekRaporFotolar[item.key] || ekRaporDosyalar[item.key]);
+                                        return (
+                                            <label
+                                                key={item.key}
+                                                className={`cursor-pointer py-3 px-2 rounded-xl text-[10px] font-black text-center border ${
+                                                    yuklu
+                                                        ? 'bg-emerald-950/70 border-emerald-500 text-emerald-300'
+                                                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                                                }`}
+                                            >
+                                                {item.label} {yuklu ? '✅' : ''}
+                                                <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle(item.key, e)} />
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* ORGANİZASYON VE TEKNİK EVET/HAYIR LİSTESİ */}
+                            <div className="bg-[#0c1222] border border-slate-800 rounded-2xl p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+                                    <span className="text-xs font-black text-white">ORGANİZASYON VE TEKNİK KONTROLLER</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            [
+                                                ...gelisimOrganizasyon.map((x: any) => x.id),
+                                                ...gelisimTeknik.map((x: any) => x.id),
+                                                'isim_listeleri',
+                                                'forma_setleri',
+                                                'wc_hijyen',
+                                                'soyunma_odasi_kisitlama',
+                                                'misafir_tribun_yer'
+                                            ].forEach((k) => gelisimGuncelle(k, 'evet'));
+                                        }}
+                                        className="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black px-3 py-1.5 rounded-lg shadow"
+                                    >
+                                        ✓ TÜMÜNÜ EVET İŞARETLE
+                                    </button>
+                                </div>
+
+                                <div className="divide-y divide-slate-800/80">
+                                    {[
+                                        ...gelisimOrganizasyon,
+                                        ...gelisimTeknik,
+                                        { id: 'isim_listeleri', text: 'İsim ve Akreditasyon Listeleri Kontrol Edildi mi?' },
+                                        { id: 'forma_setleri', text: 'Takımlar Koyu ve Açık Renk Forma Setlerini Getirdi mi?' },
+                                        { id: 'wc_hijyen', text: "Stadyum WC'leri Hijyenik mi?" },
+                                        { id: 'soyunma_odasi_kisitlama', text: 'Soyunma Odası Akreditasyon Kısıtlaması Hatırlatıldı mı?' },
+                                        { id: 'misafir_tribun_yer', text: 'Misafir Yöneticilere Tribünde Uygun Yer Ayrıldı mı?' }
+                                    ].map((soru: any) => (
+                                        <div key={soru.id} className="py-2.5 flex items-center justify-between gap-3">
+                                            <span className="text-xs text-slate-200 font-medium flex-1">{soru.text}</span>
+                                            <div className="flex gap-1.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => gelisimGuncelle(soru.id, 'evet')}
+                                                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black border ${
+                                                        raporDetay?.gelisim_sorular?.[soru.id] === 'evet'
+                                                            ? 'bg-emerald-600 border-emerald-400 text-white'
+                                                            : 'bg-slate-950 border-slate-800 text-slate-500'
+                                                    }`}
+                                                >
+                                                    EVET
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => gelisimGuncelle(soru.id, 'hayir')}
+                                                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black border ${
+                                                        raporDetay?.gelisim_sorular?.[soru.id] === 'hayir'
+                                                            ? 'bg-red-600 border-red-400 text-white'
+                                                            : 'bg-slate-950 border-slate-800 text-slate-500'
+                                                    }`}
+                                                >
+                                                    HAYIR
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-800">
+                                    <input
+                                        type="text"
+                                        value={raporDetay?.gelisim_sorular?.degerlendirme || ''}
+                                        onChange={(e: any) => gelisimGuncelle('degerlendirme', e.target.value)}
+                                        placeholder="Müsabaka sonu değerlendirmesi (Varsa)..."
+                                        className="w-full bg-slate-950 border border-slate-800 text-white text-xs font-bold px-3.5 py-3 rounded-xl outline-none"
+                                    />
+                                    <input
+                                        type="text"
+                                        value={raporDetay?.gelisim_sorular?.misafir_gelis_gidis || ''}
+                                        onChange={(e: any) => gelisimGuncelle('misafir_gelis_gidis', e.target.value)}
+                                        placeholder="Misafir takım geliş-gidiş şekli (Otobüs vb.)..."
+                                        className="w-full bg-slate-950 border border-slate-800 text-white text-xs font-bold px-3.5 py-3 rounded-xl outline-none"
+                                    />
+                                    <input
+                                        type="number"
+                                        inputMode="numeric"
+                                        value={raporDetay?.gelisim_sorular?.guvenlik_sayisi || ''}
+                                        onChange={(e: any) => gelisimGuncelle('guvenlik_sayisi', e.target.value)}
+                                        placeholder="Görevli resmi güvenlik sayısı..."
+                                        className="w-full bg-slate-950 border border-slate-800 text-white text-xs font-bold px-3.5 py-3 rounded-xl outline-none"
+                                    />
+                                    <input
+                                        type="text"
+                                        value={raporDetay?.gelisim_sorular?.isletimsel_1 || ''}
+                                        onChange={(e: any) => gelisimGuncelle('isletimsel_1', e.target.value)}
+                                        placeholder="1. Saha / İşletimsel eksiklik (Varsa)..."
+                                        className="w-full bg-slate-950 border border-slate-800 text-white text-xs font-bold px-3.5 py-3 rounded-xl outline-none"
+                                    />
+                                    <input
+                                        type="text"
+                                        value={raporDetay?.gelisim_sorular?.isletimsel_2 || ''}
+                                        onChange={(e: any) => gelisimGuncelle('isletimsel_2', e.target.value)}
+                                        placeholder="2. Saha / İşletimsel eksiklik (Varsa)..."
+                                        className="w-full bg-slate-950 border border-slate-800 text-white text-xs font-bold px-3.5 py-3 rounded-xl outline-none"
+                                    />
+                                    <input
+                                        type="text"
+                                        value={raporDetay?.gelisim_sorular?.olumsuz_diger || ''}
+                                        onChange={(e: any) => gelisimGuncelle('olumsuz_diger', e.target.value)}
+                                        placeholder="Olumlu bulunmayan diğer hususlar (Varsa)..."
+                                        className="w-full bg-slate-950 border border-slate-800 text-white text-xs font-bold px-3.5 py-3 rounded-xl outline-none"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 2E. FOTOĞRAFLI EK RAPORLAR VE A4 ÖNİZLEME / GÖNDERİM */}
+                    <div className="px-3.5 py-5 sm:p-6 space-y-4">
+                        {((raporDetay && Array.isArray(raporDetay.ek_raporlar)) ? raporDetay.ek_raporlar : []).map((ekRapor: any, index: number) => {
+                            const f1 = ekRaporFotolar[`${ekRapor.id}_1`] || ekRaporFotolar[ekRapor.id] || ekRapor.foto_url_1 || ekRapor.foto_url;
+                            const f2 = ekRaporFotolar[`${ekRapor.id}_2`] || ekRapor.foto_url_2;
+                            return (
+                                <div key={ekRapor.id} className="bg-[#0c1222] border border-indigo-500/50 rounded-2xl p-4">
+                                    <div className="flex items-center justify-between mb-3">
+                                        <h5 className="font-black text-xs text-indigo-300 tracking-widest uppercase">
+                                            📸 FOTOĞRAFLI EK RAPOR (EK-{index + 1})
+                                        </h5>
+                                        <button
+                                            type="button"
+                                            onClick={() => ekRaporSil(ekRapor.id)}
+                                            className="bg-red-950 hover:bg-red-800 text-red-200 px-3 py-1 rounded-lg text-[10px] font-black border border-red-800"
+                                        >
+                                            ✕ EK RAPORU SİL
+                                        </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3 mb-3">
+                                        <label className={`cursor-pointer rounded-xl p-3 border text-center flex flex-col items-center justify-center gap-1.5 min-h-[88px] ${f1 ? 'bg-emerald-950/60 border-emerald-500 text-emerald-300' : 'bg-slate-950 border-slate-800 text-slate-400'}`}>
+                                            {f1 ? <img src={f1 as string} alt="Kanıt 1" className="h-12 object-contain rounded" /> : <span className="text-xl">📸</span>}
+                                            <span className="text-[10px] font-black">{f1 ? '1. FOTO DEĞİŞTİR ✅' : '1. FOTOĞRAF SEÇ'}</span>
+                                            <input type="file" accept="image/*" className="hidden" onChange={(e: any) => handleFotoYukle(`${ekRapor.id}_1`, e)} />
+                                        </label>
+                                        <label className={`cursor-pointer rounded-xl p-3 border text-center flex flex-col items-center justify-center gap-1.5 min-h-[88px] ${f2 ? 'bg-emerald-950/60 border-emerald-500 text-emerald-300' : 'bg-slate-950 border-slate-800 text-slate-400'}`}>
+                                            {f2 ? <img src={f2 as string} alt="Kanıt 2" className="h-12 object-contain rounded" /> : <span className="text-xl">📸</span>}
+                                            <span className="text-[10px] font-black">{f2 ? '2. FOTO DEĞİŞTİR ✅' : '2. FOTO (OPSİYONEL)'}</span>
+                                            <input type="file" accept="image/*" className="hidden" onChange={(e: any) => handleFotoYukle(`${ekRapor.id}_2`, e)} />
+                                        </label>
+                                    </div>
+
+                                    <div
+                                        onClick={() =>
+                                            setYazimModal({
+                                                tip: 'ek',
+                                                ekId: ekRapor.id,
+                                                baslik: `EK RAPOR (EK-${index + 1}) AÇIKLAMASI`
+                                            })
+                                        }
+                                        className="w-full bg-slate-950 hover:bg-slate-900 border border-slate-700 hover:border-indigo-400 rounded-xl p-3.5 cursor-pointer"
+                                    >
+                                        <div className="flex items-center justify-between mb-1">
+                                            <span className="text-[10px] font-black text-indigo-300">✍️ EK RAPOR METNİ</span>
+                                            <span className="text-[10px] font-black text-indigo-400">TAM EKRANDA YAZ ›</span>
+                                        </div>
+                                        <p className={`text-xs line-clamp-3 ${ekRapor.text ? 'text-slate-200' : 'text-slate-500 font-bold'}`}>
+                                            {ekRapor.text || 'Ek rapor açıklamasını tam ekranda yazmak için dokunun...'}
+                                        </p>
+                                    </div>
+                                </div>
+                            );
+                        })}
+
+                        <button
+                            type="button"
+                            onClick={ekRaporEkle}
+                            className="w-full bg-indigo-950/60 hover:bg-indigo-900/70 text-indigo-200 border border-indigo-700/60 font-black py-3.5 rounded-xl text-xs tracking-widest flex items-center justify-center gap-2"
+                        >
+                            <span>➕</span> FOTOĞRAFLI YENİ EK RAPOR İLAVE ET
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setOnizlemeModu(true)}
+                            className="w-full bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-black py-4.5 py-4 rounded-2xl shadow-[0_8px_25px_rgba(37,99,235,0.45)] text-xs sm:text-sm tracking-widest border border-blue-400 flex items-center justify-center gap-2"
+                        >
+                            <span className="text-lg">📄</span> GİRİŞİ TAMAMLA VE A4 RAPORU ÖNİZLE
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* TAM EKRAN A4 RESMİ ÖNİZLEME VE ONAY MODALI */}
+            {onizlemeModu && typeof document !== 'undefined' && createPortal(
+                <div className="fixed inset-0 z-[99990] bg-slate-950/95 flex flex-col backdrop-blur-md">
+                    <div className="flex justify-between items-center px-4 py-3.5 border-b border-slate-800 bg-slate-900 shadow-lg shrink-0">
+                        <h4 className="font-black text-white text-xs sm:text-base tracking-widest flex items-center gap-2">
+                            <span className="text-xl">📄</span> RESMİ A4 RAPOR ÖNİZLEME
+                        </h4>
+                        <button
+                            type="button"
+                            onClick={() => setOnizlemeModu(false)}
+                            className="bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-2 rounded-xl font-black text-xs border border-slate-600"
+                        >
+                            ✕ DÜZENLEMEYE DÖN
+                        </button>
+                    </div>
+
+                    <div className="flex-1 overflow-auto p-2 sm:p-8 custom-scrollbar flex flex-col items-center">
+                        <div className="w-full max-w-none md:max-w-max shadow-2xl transform origin-top mx-auto">
+                            {renderTffRaporu(mac, 'aktif')}
+                        </div>
+                    </div>
+
+                    <div className="p-3.5 sm:p-5 bg-slate-900 border-t border-slate-800 flex flex-col sm:flex-row gap-2.5 sm:gap-4 justify-center shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => tffTutanakIndir(mac, 'aktif')}
+                            className="bg-slate-800 hover:bg-slate-700 text-white font-black py-3.5 px-7 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 tracking-widest border border-slate-700"
+                        >
+                            🖨️ RESMİ PDF İNDİR / YAZDIR
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                skorRaporunuGonder(mac.id, 'detayli');
+                                setOnizlemeModu(false);
+                            }}
+                            disabled={skorKaydediliyor}
+                            className={`text-white font-black py-4 px-10 rounded-xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 tracking-widest disabled:opacity-70 border ${
+                                detayliGonderilmis
+                                    ? 'bg-amber-600 hover:bg-amber-500 border-amber-400'
+                                    : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400'
+                            }`}
+                        >
+                            {skorKaydediliyor
+                                ? '⚙️ İŞLENİYOR...'
+                                : detayliGonderilmis
+                                ? '💾 RAPORU GÜNCELLE'
+                                : '🚀 YÖNETİME İLET (ONAYLA)'}
+                        </button>
+                    </div>
+                </div>,
+                document.body
+            )}
+
+            {/* TAM EKRAN İHRAÇ GİRİŞ STÜDYOSU */}
+            <IhracGirisStudyosuModal
+                acik={Boolean(ihracModal)}
+                kulupAdi={ihracModal?.takim === 'mis' ? (mac?.misafir_takim || 'MİSAFİR KULÜP') : (mac?.ev_sahibi || 'EV SAHİBİ KULÜP')}
+                takimTipi={ihracModal?.takim || 'ev'}
+                mevcutKayit={duzenlenenIhracKaydi}
+                duzenlemeMi={ihracModal?.index !== null && ihracModal?.index !== undefined}
+                onKapat={() => setIhracModal(null)}
+                onKaydet={(yeniKayit, yeniEkleDevam) => {
+                    if (!ihracModal) return;
+                    ihracKaydetHandler(ihracModal.takim, ihracModal.index, yeniKayit, yeniEkleDevam);
+                }}
+                onSil={
+                    ihracModal && ihracModal.index !== null
+                        ? () => ihracSilHandler(ihracModal.takim, ihracModal.index as number)
+                        : undefined
+                }
+            />
+
+            {/* TAM EKRAN OLAY & EK RAPOR YAZIM STÜDYOSU */}
+            <TutanakYazimStudyosuModal
+                acik={Boolean(yazimModal)}
+                baslik={yazimModal?.baslik || 'TUTANAK METNİ'}
+                altBaslik={`${turkceBuyukHarf(mac?.ev_sahibi || '')} - ${turkceBuyukHarf(mac?.misafir_takim || '')}`}
+                baslangicMetni={
+                    yazimModal?.tip === 'ek'
+                        ? String(aktifEkRaporObj?.text || '')
+                        : ortakOlayMetni
+                }
+                onKapat={() => setYazimModal(null)}
+                onKaydet={(yeniMetin) => {
+                    if (yazimModal?.tip === 'ek' && yazimModal.ekId !== undefined) {
+                        ekRaporGuncelle(yazimModal.ekId, yeniMetin);
+                    } else {
+                        handleHizliNotChange(yeniMetin);
+                        raporDetayGuncelle('tff_not', yeniMetin);
+                    }
+                }}
+            />
+        </div>
+    );
+};
+
 export default function Home() {
     // --- 🔥 TUSOM AKILLI ŞEHİR RADARI (HİBRİT BEYİN) 🔥 ---
   const [aktifSehir, setAktifSehir] = useState('');
@@ -2400,13 +3887,71 @@ const [kucukHeader, setKucukHeader] = useState(false);
       }
 
       try {
+          // 1. Canlı ekranı bozmadan klon al ve tüm sabit kutuları sınırsız çok sayfalı A4 akışına çevir
+          const clone = element.cloneNode(true) as HTMLElement;
+          clone.classList.remove('flex', 'flex-col', 'gap-6');
+          clone.style.display = 'block';
+          clone.style.height = 'auto';
+          clone.style.overflow = 'visible';
+
+          // Gereksiz butonları temizle
+          clone.querySelectorAll('.tff-no-print').forEach((el) => el.remove());
+
+          // 2. Sayfa bölünmesini engelleyip 1. sayfanın altını kesen sınıfları serbest bırak
+          clone.querySelectorAll('.bolunmez, .print-page').forEach((box: any) => {
+              box.classList.remove('bolunmez', 'h-[1100px]', 'flex', 'flex-col', 'overflow-hidden');
+              box.style.display = 'block';
+              box.style.height = 'auto';
+              box.style.maxHeight = 'none';
+              box.style.overflow = 'visible';
+              box.style.pageBreakInside = 'auto';
+              box.style.breakInside = 'auto';
+          });
+
+          // 3. Textarea kutularını sınırsız uzayan div metnine dönüştür (2-3 sayfa kesintisiz akar)
+          const origTextareas = element.querySelectorAll('textarea');
+          const cloneTextareas = clone.querySelectorAll('textarea');
+          cloneTextareas.forEach((ta, i) => {
+              const gercekMetin = (origTextareas[i] as HTMLTextAreaElement)?.value || mac?.rapor_notu || '';
+              const div = document.createElement('div');
+              div.className = 'olay-metni-print';
+              div.textContent = gercekMetin;
+              ta.parentNode?.replaceChild(div, ta);
+          });
+
+          // 4. Select kutularını düz resmi yazıya dönüştür
+          const origSelects = element.querySelectorAll('select');
+          const cloneSelects = clone.querySelectorAll('select');
+          cloneSelects.forEach((sel, i) => {
+              const origSel = origSelects[i] as HTMLSelectElement;
+              const seciliText = origSel?.selectedOptions?.[0]?.text || origSel?.value || '';
+              const span = document.createElement('span');
+              span.style.fontWeight = '900';
+              span.style.display = 'block';
+              span.style.textAlign = 'center';
+              span.textContent = seciliText.includes('--') ? '' : seciliText;
+              sel.parentNode?.replaceChild(span, sel);
+          });
+
+          // 5. Input değerlerini düz metne dönüştür
+          const origInputs = element.querySelectorAll('input');
+          const cloneInputs = clone.querySelectorAll('input');
+          cloneInputs.forEach((inp, i) => {
+              const origInp = origInputs[i] as HTMLInputElement;
+              if (origInp?.type === 'file' || origInp?.type === 'radio' || origInp?.type === 'checkbox') return;
+              const span = document.createElement('span');
+              span.style.fontWeight = '700';
+              span.textContent = origInp?.value || '';
+              inp.parentNode?.replaceChild(span, inp);
+          });
+
           const printWindow = window.open('', '_blank');
           if (!printWindow) {
               alert("Lütfen tarayıcınızın 'Açılır Pencere' (Pop-up) engelleyicisini kapatın.");
               return;
           }
 
-          const reportHtml = element.outerHTML;
+          const reportHtml = clone.outerHTML;
           const doc = printWindow.document;
 
           doc.write(`
@@ -2429,32 +3974,57 @@ const [kucukHeader, setKucukHeader] = useState(false);
                         overflow: visible !important;
                     }
                     .tff-no-print { display: none !important; }
-                    .mobile-zoom { zoom: 1 !important; transform: none !important; min-width: 0 !important; width: 100% !important; border: none !important; padding: 0 !important; }
-                    .rapor-akis-kapsayici { display: block !important; height: auto !important; overflow: visible !important; }
-                    .imza-blogu { break-inside: avoid !important; page-break-inside: avoid !important; }
-                    .tablo-satir-koru { break-inside: avoid !important; page-break-inside: avoid !important; }
-                    .page-break-before-always { break-before: page !important; page-break-before: always !important; }
+                    .mobile-zoom {
+                        zoom: 1 !important;
+                        transform: none !important;
+                        min-width: 0 !important;
+                        width: 100% !important;
+                        border: none !important;
+                        padding: 0 !important;
+                        display: block !important;
+                    }
+                    .bolunmez, .print-page {
+                        display: block !important;
+                        height: auto !important;
+                        max-height: none !important;
+                        overflow: visible !important;
+                        page-break-inside: auto !important;
+                        break-inside: auto !important;
+                    }
+                    .page-break-before-always {
+                        page-break-before: always !important;
+                        break-before: page !important;
+                        margin-top: 0 !important;
+                    }
                 }
                 body { font-family: Arial, sans-serif; background: #ffffff; color: #000000; }
                 .border-black { border-color: #000000 !important; }
-                .olay-metni-alani {
+                .olay-metni-print {
                     white-space: pre-wrap !important;
                     word-break: break-word !important;
                     overflow-wrap: anywhere !important;
-                    overflow: visible !important;
+                    font-family: Georgia, "Times New Roman", serif;
+                    font-size: 13px;
+                    line-height: 1.6;
+                    padding: 10px 12px;
+                    border: 1px solid #334155;
+                    border-radius: 4px;
+                    min-height: 140px;
                     height: auto !important;
+                    overflow: visible !important;
+                    display: block !important;
                 }
             </style>
         </head>
         <body>
-            <div class="rapor-akis-kapsayici" style="width: 100%; max-width: 790px; margin: 0 auto; background: white;">
+            <div style="width: 100%; max-width: 780px; margin: 0 auto; background: white; display: block;">
                 ${reportHtml}
             </div>
             <script>
                 setTimeout(function() {
                     window.print();
                     window.close();
-                }, 1000);
+                }, 1200);
             </script>
         </body>
         </html>
@@ -4067,9 +5637,9 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                     else if (detayliGoster && !detayliGonderilmis) { borderClass = 'border-red-400'; } 
                                     else { borderClass = 'border-green-500'; }
                                     
-                                    if (acikMi) borderClass = 'border-slate-800 shadow-lg';
+                                    if (acikMi) borderClass = 'border-slate-900 shadow-2xl -mx-4 md:mx-0 rounded-none md:rounded-2xl border-x-0 md:border-x-2';
                                     return (
-                                        <div key={mac.id || `skor-${idx}`} className={`bg-white rounded-xl shadow-sm border-2 transition-all ${borderClass}`}>
+                                        <div key={mac.id || `skor-${idx}`} className={`bg-white rounded-xl shadow-sm border-2 transition-all overflow-hidden ${borderClass}`}>
                                             <button 
                                                 onClick={() => raporFormunuAc(mac)} 
                                                 className={`w-full text-left p-4 md:p-5 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hover:bg-slate-50 transition-colors ${raporGonderilmis && !acikMi ? 'bg-slate-50' : ''}`}
@@ -4111,579 +5681,46 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                                 </div>
                                             </button>
                                             {acikMi && (
-                                                <div className="p-4 md:p-6 border-t-2 border-slate-100 bg-slate-50 rounded-b-xl animate-fade-in-down">
-                                                    <div className="bg-white border border-slate-200 shadow-sm rounded-xl p-5 md:p-6 mb-6 relative overflow-hidden">
-                                                        <div className="absolute top-0 left-0 w-1.5 h-full bg-slate-400"></div><h4 className="font-black text-slate-700 border-b border-slate-100 pb-3 mb-5 text-sm md:text-base flex items-center gap-2 tracking-widest"><span className="text-xl">⚡</span> {detayliGoster ? '1. AŞAMA: HIZLI SKOR BİLDİRİMİ' : 'MÜSABAKA SKOR VE OLAY BİLDİRİMİ'}</h4>
-                                                        
-                                                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 md:gap-8">
-                                                            <div>
-                                                                <label className="block text-[10px] md:text-xs font-bold text-slate-500 tracking-widest mb-2 text-center">MAÇ DURUMU</label>
-                                                                <select
-                                                                    value={macDurumu}
-                                                                    onChange={(e: any) => {
-                                                                        const val = e.target.value;
-                                                                        setMacDurumu(val);
-                                                                        if (val === 'oynandi' && (olayDurumu === 'hava_muhalefeti' || olayDurumu === 'saha_sorunu')) { setOlayDurumu('olaysiz'); }
-                                                                        if ((val === 'yarida_kaldi' || val === 'oynanmadi' || val === 'takimlar_cikmadi') && olayDurumu === 'olaysiz') { setOlayDurumu('teknik_olay'); }
-                                                                    }}
-                                                                    className={`w-full p-3 md:p-4 border-2 rounded-xl font-black text-sm md:text-base text-center appearance-none cursor-pointer focus:outline-none transition-colors shadow-sm ${macDurumu === '' ? 'border-red-400 bg-red-50 text-red-700' : 'border-slate-200 text-slate-700 bg-white focus:border-slate-500'}`}
-                                                                >
-                                                                    <option value="" disabled>-- MÜSABAKANIN DURUMUNU SEÇİNİZ --</option>
-                                                                    <option value="oynandi">MÜSABAKA TAMAMLANDI (OYNANDI)</option>
-                                                                    <option value="yarida_kaldi">MÜSABAKA YARIDA KALDI / TATİL EDİLDİ</option>
-                                                                    <option value="oynanmadi">MÜSABAKA OYNANMADI</option>
-                                                                    <option value="takimlar_cikmadi">TAKIM(LAR) SAHAYA ÇIKMADI</option>
-                                                                </select>
-
-                                                                {macDurumu === 'oynandi' && (<div className="mt-5 bg-slate-50 p-4 border border-slate-200 rounded-xl flex items-center justify-between gap-3 w-full shadow-inner"><div className="flex-1 flex flex-col items-center justify-center min-w-0"><label className="block text-[10px] font-black text-slate-500 mb-2 w-full text-center truncate px-1 uppercase">{turkceBuyukHarf(mac?.ev_sahibi || '-')}</label><select value={evSkor} onChange={(e: any) => setEvSkor(e.target.value)} className="w-20 h-14 text-center text-2xl font-black border-2 border-slate-300 rounded-xl focus:border-slate-500 cursor-pointer appearance-none bg-white shadow-sm"><option value="" disabled>-</option>{skorSecenekleri.map((s: string) => <option key={`ev-${s}`} value={s}>{s}</option>)}</select></div><span className="text-2xl font-black text-slate-300">-</span><div className="flex-1 flex flex-col items-center justify-center min-w-0"><label className="block text-[10px] font-black text-slate-500 mb-2 w-full text-center truncate px-1 uppercase">{turkceBuyukHarf(mac?.misafir_takim || '-')}</label><select value={misafirSkor} onChange={(e: any) => setMisafirSkor(e.target.value)} className="w-20 h-14 text-center text-2xl font-black border-2 border-slate-300 rounded-xl focus:border-slate-500 cursor-pointer appearance-none bg-white shadow-sm"><option value="" disabled>-</option>{skorSecenekleri.map((s: string) => <option key={`misafir-${s}`} value={s}>{s}</option>)}</select></div></div>)}
-                                                                {macDurumu === 'yarida_kaldi' && (<div className="mt-5 bg-red-50 p-5 border border-red-200 rounded-xl text-center shadow-sm"><span className="text-4xl block mb-2">🛑</span><p className="text-xs font-bold text-red-800 leading-relaxed">Müsabaka yarıda kaldığı veya tatil edildiği için skor kilitlenmiştir. <br />Lütfen sebebini ve (eğer varsa) o anki skoru aşağıdaki 'Sistem Notu' kısmına detaylıca yazınız.</p></div>)}
-                                                                {macDurumu === 'oynanmadi' && (<div className="mt-5 bg-slate-100 p-5 border border-slate-300 rounded-xl text-center shadow-sm"><span className="text-4xl block mb-2">🌧️</span><p className="text-xs font-bold text-slate-700 leading-relaxed">Müsabaka hiç başlamadığı (oynanmadığı) için skor kilitlenmiştir. <br />Lütfen oynanmama sebebini (Hava muhalefeti, tesis vb.) 'Sistem Notu' kısmına yazınız.</p></div>)}
-                                                                {macDurumu === 'takimlar_cikmadi' && (<div className="mt-5 bg-amber-50 p-5 border border-amber-200 rounded-xl text-center shadow-sm"><span className="text-4xl block mb-2">🏟</span><p className="text-xs font-bold text-amber-800 leading-relaxed">Takımlar sahaya çıkmadığı için skor kilitlenmiştir. <br />Lütfen Sistem Notu kısmına hangi takımın gelmediğini belirtiniz.</p></div>)}
-                                                            </div>
-                                                            {getAnaKategori(mac.kategori_adi) !== 'profesyonel' && (
-                                                                <div>
-                                                                    <label className="block text-[10px] md:text-xs font-bold text-slate-500 tracking-widest mb-2 text-center">SAHA OLAYLARI</label>
-                                                                    <div className="grid grid-cols-3 gap-2 mb-2">
-                                                                        <button onClick={() => { if (macDurumu === 'oynandi' || macDurumu === '') setOlayDurumu('olaysiz'); } } disabled={macDurumu === 'yarida_kaldi' || macDurumu === 'oynanmadi' || macDurumu === 'takimlar_cikmadi'} title={(macDurumu === 'yarida_kaldi' || macDurumu === 'oynanmadi' || macDurumu === 'takimlar_cikmadi') ? "Maç tamamlanmadıysa Olaysız seçilemez!" : ""} className={`p-2 md:p-3 rounded-xl font-bold border-2 transition-all flex flex-col items-center justify-center min-h-[60px] ${(macDurumu === 'yarida_kaldi' || macDurumu === 'oynanmadi' || macDurumu === 'takimlar_cikmadi') ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-300 text-slate-400 grayscale' : (olayDurumu === 'olaysiz' ? 'bg-green-50 border-green-400 text-green-900 shadow-sm' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300')}`}><span className="text-[10px] md:text-sm text-center leading-none font-black uppercase">OLAYSIZ</span></button>
-                                                                        <button onClick={() => setOlayDurumu('teknik_olay')} className={`p-2 md:p-3 rounded-xl font-bold border-2 transition-all flex flex-col items-center justify-center min-h-[60px] ${olayDurumu === 'teknik_olay' ? 'bg-amber-50 border-amber-400 text-amber-900 shadow-sm' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'}`}><span className="text-[10px] md:text-sm mb-1 leading-none text-center font-black uppercase">TEKNİK</span><span className="text-[8px] md:text-[9px] font-bold text-center opacity-80 leading-none">(İhraç vb.)</span></button>
-                                                                        <button onClick={() => setOlayDurumu('emniyetlik_olay')} className={`p-2 md:p-3 rounded-xl font-bold border-2 transition-all flex flex-col items-center justify-center min-h-[60px] ${olayDurumu === 'emniyetlik_olay' ? 'bg-red-50 border-red-400 text-red-900 shadow-sm' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'}`}><span className="text-[10px] md:text-sm mb-1 leading-none text-center font-black uppercase">EMNİYET</span><span className="text-[8px] md:text-[9px] font-bold text-center opacity-80 leading-none">(Kavga vb.)</span></button>
-                                                                    </div>
-                                                                    <div className="grid grid-cols-2 gap-2">
-                                                                        <button onClick={() => { if (macDurumu !== 'oynandi') setOlayDurumu('hava_muhalefeti'); } } disabled={macDurumu === 'oynandi'} title={macDurumu === 'oynandi' ? "Maç tamamlandıysa Hava Muhalefeti seçilemez!" : ""} className={`p-3 rounded-xl font-bold border-2 transition-all text-[10px] md:text-xs flex items-center justify-center gap-1.5 min-h-[44px] uppercase tracking-wider ${macDurumu === 'oynandi' ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-300 text-slate-400 grayscale' : (olayDurumu === 'hava_muhalefeti' ? 'bg-slate-800 border-slate-900 text-white shadow-sm' : 'bg-white border-slate-300 text-slate-600 hover:border-slate-300')}`}>☁️ HAVA MUHALEFETİ</button>
-                                                                        <button onClick={() => { if (macDurumu !== 'oynandi') setOlayDurumu('saha_sorunu'); } } disabled={macDurumu === 'oynandi'} title={macDurumu === 'oynandi' ? "Maç tamamlandıysa Tesis Sorunu seçilemez!" : ""} className={`p-3 rounded-xl font-bold border-2 transition-all text-[10px] md:text-xs flex items-center justify-center gap-1.5 min-h-[44px] uppercase tracking-wider ${macDurumu === 'oynandi' ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-300 text-slate-400 grayscale' : (olayDurumu === 'saha_sorunu' ? 'bg-slate-800 border-slate-900 text-white shadow-sm' : 'bg-white border-slate-300 text-slate-600 hover:border-slate-300')}`}>🏟️ TESİS SORUNU</button>
-                                                                    </div>
-                                                                </div>
-                                                            )}
-                                                        </div>
-
-                                                        <div className="mt-5 md:mt-6 border-t border-slate-100 pt-5">
-                                                            <label className="block text-[10px] md:text-xs font-bold text-slate-500 tracking-widest mb-2">SİSTEM NOTU / HIZLI RAPOR</label>
-                                                            <textarea value={raporNotu} onChange={(e: any) => handleHizliNotChange(e.target.value)} className={`w-full p-4 border-2 rounded-xl font-serif text-[11px] md:text-sm min-h-[80px] md:min-h-[100px] shadow-inner transition-colors ${olayDurumu !== 'olaysiz' && raporNotu === '' ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-slate-50 focus:bg-white focus:border-slate-400 focus:outline-none'}`} placeholder={olayDurumu === 'olaysiz' && macDurumu === 'oynandi' ? "Şube Yönetimine iletmek istediğiniz not varsa buraya yazabilirsiniz..." : "Lütfen yaşanan olayın veya oynanmama/yarıda kalma sebebinin detayını yazınız..."}></textarea>
-                                                        </div>
-
-                                                        <button onClick={() => skorRaporunuGonder(mac.id, 'hizli')} disabled={skorKaydediliyor} className={`w-full text-white font-black py-4 rounded-xl shadow-sm transition-transform hover:scale-[1.01] text-xs md:text-sm tracking-widest mt-5 flex items-center justify-center gap-2 ${macDurumu === '' ? 'bg-slate-400 cursor-not-allowed' : 'bg-slate-800 hover:bg-slate-900 disabled:opacity-70'}`}>
-                                                            {skorKaydediliyor ? '⚙️ GÖNDERİLİYOR...' : (raporGonderilmis ? (detayliGoster ? '💾 HIZLI SKORU GÜNCELLE' : '💾 SKORU GÜNCELLE') : (detayliGoster ? '🚀 HIZLI SKORU İLET' : '🚀 YÖNETİME İLET'))}
-                                                        </button>
-                                                    </div>
-
-                                                    {detayliGoster && (
-                                                        <div className={`transition-all ${macDurumu === '' ? 'opacity-50 pointer-events-none' : ''}`}>
-                                                            {!onizlemeModu ? (
-                                                                (() => {
-                                                                                                                                        const renderKaranlikHakemSecici = (tip: 'hakem' | 'gozlemci', alan: string, deger: string) => (
-
-                                                                        <AkilliKisiSecici
-
-                                                                            tip={tip}
-
-                                                                            deger={deger || ''}
-
-                                                                            liste={tip === 'hakem' ? hakemListesi : gozlemciListesi}
-
-                                                                            sehir={seciliKomiser?.sehir || aktifSehir || 'izmir'}
-
-                                                                            tema="koyu"
-
-                                                                            onChange={(yeniDeger) => raporDetayGuncelle(alan, yeniDeger)}
-
-                                                                            onYeniKaydedildi={(yeniIsim) => {
-
-                                                                                if (tip === 'hakem') {
-
-                                                                                    setHakemListesi((prev: string[]) =>
-
-                                                                                        prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
-
-                                                                                            ? prev
-
-                                                                                            : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
-
-                                                                                    );
-
-                                                                                } else {
-
-                                                                                    setGozlemciListesi((prev: string[]) =>
-
-                                                                                        prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
-
-                                                                                            ? prev
-
-                                                                                            : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
-
-                                                                                    );
-
-                                                                                }
-
-                                                                            }}
-
-                                                                        />
-
-                                                                    );
-
-                                                                    return (
-                                                                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 md:p-6 shadow-2xl relative overflow-hidden animate-fade-in-down mt-4">
-                                                                            <div className="absolute top-0 left-0 w-1.5 h-full bg-blue-500"></div>
-                                                                            <h4 className="font-black text-blue-400 border-b border-slate-800 pb-3 mb-5 text-sm md:text-base flex items-center gap-2 tracking-widest uppercase">
-                                                                                <span className="text-xl">⚡</span> MÜSABAKA BİLGİ GİRİŞ PANELİ
-                                                                            </h4>
-                                                                            
-                                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                                                                                <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                    <label className="block text-[10px] text-slate-400 font-bold mb-2">HAKEM</label>
-                                                                                    {renderKaranlikHakemSecici('hakem', 'hakem', raporDetay?.hakem)}
-                                                                                </div>
-                                                                                {String(getHakemGosterimModu(mac.kategori_adi)) !== 'tek_hakem' && (
-                                                                                    <>
-                                                                                        <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                            <label className="block text-[10px] text-slate-400 font-bold mb-2">1. YARDIMCI HAKEM</label>
-                                                                                            {renderKaranlikHakemSecici('hakem', 'y_hakem_1', raporDetay?.y_hakem_1)}
-                                                                                        </div>
-                                                                                        <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                            <label className="block text-[10px] text-slate-400 font-bold mb-2">2. YARDIMCI HAKEM</label>
-                                                                                            {renderKaranlikHakemSecici('hakem', 'y_hakem_2', raporDetay?.y_hakem_2)}
-                                                                                        </div>
-                                                                                    </>
-                                                                                )}
-                                                                                {(String(getHakemGosterimModu(mac.kategori_adi)) === 'dort_ve_gozlemci' || String(getHakemGosterimModu(mac.kategori_adi)) === 'dort_kutu') && (
-                                                                                    <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                        <label className="block text-[10px] text-slate-400 font-bold mb-2">4. HAKEM</label>
-                                                                                        {renderKaranlikHakemSecici('hakem', 'hakem_4', raporDetay?.hakem_4)}
-                                                                                    </div>
-                                                                                )}
-                                                                                {(String(getHakemGosterimModu(mac.kategori_adi)) === 'dort_ve_gozlemci' || String(getHakemGosterimModu(mac.kategori_adi)) === 'uc_ve_gozlemci') && (
-                                                                                    <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                        <label className="block text-[10px] text-purple-400 font-bold mb-2">GÖZLEMCİ</label>
-                                                                                        {renderKaranlikHakemSecici('gozlemci', 'gozlemci', raporDetay?.gozlemci)}
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
-
-                                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                                                                                <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                    <label className="block text-[10px] text-emerald-400 font-bold mb-2">SAĞLIK GÖREVLİSİ (VAR MI?)</label>
-                                                                                    <select value={raporDetay?.saglik || ''} onChange={(e: any) => raporDetayGuncelle('saglik', e.target.value)} className="w-full text-xs outline-none bg-slate-800 text-white py-2 px-3 font-bold cursor-pointer rounded border border-slate-700">
-                                                                                        <option value="">-- SEÇ --</option><option value="var">VAR</option><option value="yok">YOK</option>
-                                                                                    </select>
-                                                                                    {raporDetay?.saglik === 'var' && (
-                                                                                        <div className="mt-3 space-y-2 animate-fade-in-down">
-                                                                                            <input type="text" value={raporDetay?.saglik_adi || ''} onChange={(e: any) => raporDetayGuncelle('saglik_adi', turkceBuyukHarf(e.target.value))} className="w-full outline-none bg-slate-800 text-emerald-300 border border-slate-700 px-3 py-2 rounded text-xs font-bold" placeholder="Sağlıkçı Adı Soyadı" />
-                                                                                            <input type="text" value={raporDetay?.saglik_telefon || ''} onChange={(e: any) => raporDetayGuncelle('saglik_telefon', turkceBuyukHarf(e.target.value))} className="w-full outline-none bg-slate-800 text-emerald-300 border border-slate-700 px-3 py-2 rounded text-xs font-bold mt-2" placeholder="Telefon Numarası" />
-                                                                                        </div>
-                                                                                    )}
-                                                                                </div>
-                                                                                <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                    <label className="block text-[10px] text-blue-400 font-bold mb-2">EMNİYET GÜCÜ (VAR MI?)</label>
-                                                                                    <select value={raporDetay?.guvenlik || ''} onChange={(e: any) => raporDetayGuncelle('guvenlik', e.target.value)} className="w-full text-xs outline-none bg-slate-800 text-white py-2 px-3 font-bold cursor-pointer rounded border border-slate-700">
-                                                                                        <option value="">-- SEÇ --</option><option value="var">VAR</option><option value="yok">YOK</option>
-                                                                                    </select>
-                                                                                    {raporDetay?.guvenlik === 'var' && (
-                                                                                        <div className="mt-3 space-y-2 animate-fade-in-down">
-                                                                                            <input type="text" value={raporDetay?.guvenlik_amiri || ''} onChange={(e: any) => raporDetayGuncelle('guvenlik_amiri', turkceBuyukHarf(e.target.value))} className="w-full outline-none bg-slate-800 text-blue-300 border border-slate-700 px-3 py-2 rounded text-xs font-bold" placeholder="Güvenlik Amiri Adı" />
-                                                                                            <input type="text" value={raporDetay?.guvenlik_telefon || ''} onChange={(e: any) => raporDetayGuncelle('guvenlik_telefon', turkceBuyukHarf(e.target.value))} className="w-full outline-none bg-slate-800 text-blue-300 border border-slate-700 px-3 py-2 rounded text-xs font-bold mt-2" placeholder="Telefon Numarası" />
-                                                                                        </div>
-                                                                                    )}
-                                                                                </div>
-                                                                            </div>
-
-                                                                            {/* 🔥 SAĞLI - SOLLU İHRAÇLAR GİRİŞ TABLOSU (SAĞLIK VE EMNİYETİN HEMEN ALTINDA) 🔥 */}
-                                                                            {raporTurunuBelirle(mac.kategori_adi) === 'amator' && (() => {
-                                                                                const hazirGorevVeFormalar = [
-                                                                                    'YÖNETİCİ',
-                                                                                    'TEKNİK SORUMLU',
-                                                                                    'ANTRENÖR',
-                                                                                    'KALECİ ANTRENÖRÜ',
-                                                                                    'MASÖR',
-                                                                                    'DOKTOR',
-                                                                                    ...Array.from({ length: 100 }, (_, n) => String(n))
-                                                                                ];
-
-                                                                                const evListe = Array.isArray(raporDetay?.ihrac_ev) && raporDetay.ihrac_ev.length > 0
-                                                                                    ? raporDetay.ihrac_ev
-                                                                                    : [{ forma: '', isim: '', lisans: '' }];
-                                                                                const misListe = Array.isArray(raporDetay?.ihrac_mis) && raporDetay.ihrac_mis.length > 0
-                                                                                    ? raporDetay.ihrac_mis
-                                                                                    : [{ forma: '', isim: '', lisans: '' }];
-
-                                                                                const evDoluMu = evListe.some((x: any) => x?.forma || x?.isim || x?.lisans);
-                                                                                const misDoluMu = misListe.some((x: any) => x?.forma || x?.isim || x?.lisans);
-
-                                                                                const evDurum = raporDetay?.ihrac_ev_durum || (evDoluMu ? 'var' : 'yok');
-                                                                                const misDurum = raporDetay?.ihrac_mis_durum || (misDoluMu ? 'var' : 'yok');
-
-                                                                                const ihracDurumDegistir = (takim: 'ev' | 'mis', yeniDurum: string) => {
-                                                                                    const listeAlan = takim === 'ev' ? 'ihrac_ev' : 'ihrac_mis';
-                                                                                    const durumAlan = takim === 'ev' ? 'ihrac_ev_durum' : 'ihrac_mis_durum';
-                                                                                    if (yeniDurum === 'yok') {
-                                                                                        setRaporDetay((prev: any) => ({
-                                                                                            ...prev,
-                                                                                            [durumAlan]: 'yok',
-                                                                                            [listeAlan]: [{ forma: '', isim: '', lisans: '' }]
-                                                                                        }));
-                                                                                    } else {
-                                                                                        setRaporDetay((prev: any) => {
-                                                                                            const mevcut = Array.isArray(prev?.[listeAlan]) && prev[listeAlan].length > 0
-                                                                                                ? prev[listeAlan]
-                                                                                                : [{ forma: '', isim: '', lisans: '' }];
-                                                                                            return { ...prev, [durumAlan]: 'var', [listeAlan]: mevcut };
-                                                                                        });
-                                                                                    }
-                                                                                };
-
-                                                                                const ihracSatirSil = (takim: 'ev' | 'mis', silIdx: number) => {
-                                                                                    const listeAlan = takim === 'ev' ? 'ihrac_ev' : 'ihrac_mis';
-                                                                                    setRaporDetay((prev: any) => {
-                                                                                        const mevcut = Array.isArray(prev?.[listeAlan]) ? [...prev[listeAlan]] : [];
-                                                                                        const kalan = mevcut.filter((_: any, idx: number) => idx !== silIdx);
-                                                                                        return {
-                                                                                            ...prev,
-                                                                                            [listeAlan]: kalan.length > 0 ? kalan : [{ forma: '', isim: '', lisans: '' }]
-                                                                                        };
-                                                                                    });
-                                                                                };
-
-                                                                                const renderIhracKutu = (takim: 'ev' | 'mis', baslikRenk: string, kulupAdi: string, durum: string, satirlar: any[]) => (
-                                                                                    <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                        <label className={`block text-[10px] ${baslikRenk} font-bold mb-2 truncate`}>
-                                                                                            {takim === 'ev' ? '🟥 EV SAHİBİ İHRAÇ (VAR MI?)' : '🟥 MİSAFİR KULÜP İHRAÇ (VAR MI?)'} — {turkceBuyukHarf(kulupAdi)}
-                                                                                        </label>
-                                                                                        <select
-                                                                                            value={durum}
-                                                                                            onChange={(e: any) => ihracDurumDegistir(takim, e.target.value)}
-                                                                                            className={`w-full text-xs outline-none py-2 px-3 font-black cursor-pointer rounded border transition-colors ${
-                                                                                                durum === 'var'
-                                                                                                    ? 'bg-red-950/60 text-red-300 border-red-700'
-                                                                                                    : 'bg-slate-800 text-white border-slate-700'
-                                                                                            }`}
-                                                                                        >
-                                                                                            <option value="yok">YOK</option>
-                                                                                            <option value="var">VAR (İHRAÇ GİRİŞİ AÇ)</option>
-                                                                                        </select>
-
-                                                                                        {durum === 'var' && (
-                                                                                            <div className="mt-3 bg-slate-950/80 border border-slate-700 rounded-lg p-2.5 animate-fade-in-down">
-                                                                                                {/* KLASİK RAPOR SÜTUN BAŞLIKLARI */}
-                                                                                                <div className="grid grid-cols-12 gap-1.5 text-[9px] font-black text-slate-400 border-b border-slate-800 pb-1.5 mb-2 text-center">
-                                                                                                    <div className="col-span-4">FORMA / GÖREV</div>
-                                                                                                    <div className="col-span-5 text-left pl-1">ADI SOYADI</div>
-                                                                                                    <div className="col-span-3">LİSANS NO</div>
-                                                                                                </div>
-
-                                                                                                <div className="space-y-2">
-                                                                                                    {satirlar.map((satir: any, sIdx: number) => (
-                                                                                                        <div key={`ih-${takim}-${sIdx}`} className="grid grid-cols-12 gap-1.5 items-center">
-                                                                                                            <div className="col-span-4">
-                                                                                                                <select
-                                                                                                                    value={satir?.forma || ''}
-                                                                                                                    onChange={(e: any) => ihracGuncelle(takim, sIdx, 'forma', e.target.value)}
-                                                                                                                    className="w-full bg-slate-800 border border-slate-600 text-amber-300 text-[10px] font-black py-2 px-1 rounded outline-none cursor-pointer focus:border-red-500"
-                                                                                                                >
-                                                                                                                    <option value="">-- SEÇ --</option>
-                                                                                                                    <optgroup label="KULÜBE / GÖREVLİ">
-                                                                                                                        {hazirGorevVeFormalar.slice(0, 6).map((g) => (
-                                                                                                                            <option key={`${takim}-g-${g}`} value={g}>{g}</option>
-                                                                                                                        ))}
-                                                                                                                    </optgroup>
-                                                                                                                    <optgroup label="FORMA NO (0 - 99)">
-                                                                                                                        {hazirGorevVeFormalar.slice(6).map((no) => (
-                                                                                                                            <option key={`${takim}-n-${no}`} value={no}>{no}</option>
-                                                                                                                        ))}
-                                                                                                                    </optgroup>
-                                                                                                                </select>
-                                                                                                            </div>
-
-                                                                                                            <div className="col-span-5">
-                                                                                                                <input
-                                                                                                                    type="text"
-                                                                                                                    value={satir?.isim || ''}
-                                                                                                                    onChange={(e: any) => ihracGuncelle(takim, sIdx, 'isim', turkceBuyukHarf(e.target.value))}
-                                                                                                                    placeholder="Adı Soyadı..."
-                                                                                                                    className="w-full bg-slate-800 border border-slate-600 text-white text-[11px] font-bold py-2 px-2 rounded outline-none focus:border-red-500"
-                                                                                                                />
-                                                                                                            </div>
-
-                                                                                                            <div className="col-span-3 flex items-center gap-1">
-                                                                                                                <input
-                                                                                                                    type="text"
-                                                                                                                    value={satir?.lisans || ''}
-                                                                                                                    onChange={(e: any) => ihracGuncelle(takim, sIdx, 'lisans', turkceBuyukHarf(e.target.value))}
-                                                                                                                    placeholder="Lisans"
-                                                                                                                    className="w-full bg-slate-800 border border-slate-600 text-white text-[11px] font-bold py-2 px-1.5 text-center rounded outline-none focus:border-red-500"
-                                                                                                                />
-                                                                                                                {satirlar.length > 1 && (
-                                                                                                                    <button
-                                                                                                                        type="button"
-                                                                                                                        onClick={() => ihracSatirSil(takim, sIdx)}
-                                                                                                                        className="bg-red-900/70 hover:bg-red-700 text-white text-[10px] font-black px-1.5 py-2 rounded shrink-0"
-                                                                                                                        title="Satırı Sil"
-                                                                                                                    >
-                                                                                                                        ✕
-                                                                                                                    </button>
-                                                                                                                )}
-                                                                                                            </div>
-                                                                                                        </div>
-                                                                                                    ))}
-                                                                                                </div>
-
-                                                                                                <button
-                                                                                                    type="button"
-                                                                                                    onClick={() => ihracSatirEkle(takim)}
-                                                                                                    className="mt-2.5 w-full bg-slate-800 hover:bg-slate-700 text-red-300 border border-slate-700 py-1.5 rounded text-[10px] font-black tracking-wider transition-colors"
-                                                                                                >
-                                                                                                    + YENİ İHRAÇ SATIRI EKLE
-                                                                                                </button>
-                                                                                            </div>
-                                                                                        )}
-                                                                                    </div>
-                                                                                );
-
-                                                                                return (
-                                                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                                                                                        {renderIhracKutu('ev', 'text-red-400', mac?.ev_sahibi || 'EV SAHİBİ', evDurum, evListe)}
-                                                                                        {renderIhracKutu('mis', 'text-rose-400', mac?.misafir_takim || 'MİSAFİR', misDurum, misListe)}
-                                                                                    </div>
-                                                                                );
-                                                                            })()}
-
-                                                                            <div className="mb-6 bg-slate-900 p-3 rounded-lg border border-slate-800">
-                                                                                <label className="block text-[10px] text-amber-400 font-bold mb-2">SİSTEM NOTU / MÜSABAKA OLAYLARI / İHRAÇLAR</label>
-                                                                                <textarea
-                                                                                    value={raporDetay?.tff_not || raporNotu}
-                                                                                    onChange={(e: any) => { handleHizliNotChange(e.target.value); raporDetayGuncelle('tff_not', e.target.value); }}
-                                                                                    className="w-full outline-none bg-slate-800 text-amber-300 font-serif text-xs leading-relaxed resize-none min-h-[100px] border border-slate-700 p-3 rounded-md" 
-                                                                                    placeholder="Olayların detaylarını buraya yazabilirsiniz..."
-                                                                                ></textarea>
-                                                                            </div>
-
-                                                                            {/* 🔥 GELİŞİM LİGİ ÖZEL ARAYÜZÜ (DARK UI) 🔥 */}
-                                                                            {raporTurunuBelirle(mac.kategori_adi) === 'gelisim' && (
-                                                                                <div className="mt-8 border-t border-slate-800 pt-6 animate-fade-in-down">
-                                                                                    <h4 className="font-black text-purple-400 border-b border-slate-800 pb-3 mb-5 text-sm md:text-base flex items-center gap-2 tracking-widest uppercase">
-                                                                                        <span className="text-xl">📋</span> GELİŞİM LİGİ ORGANİZASYON VE EVRAKLAR
-                                                                                    </h4>
-                                                                                    
-                                                                                    {/* AKILLI PDF / EVRAK YÜKLEME */}
-                                                                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-                                                                                        {/* EV SAHİBİ */}
-                                                                                        <div className="bg-slate-900 p-4 rounded-lg border border-slate-800">
-                                                                                            <h5 className="font-black text-xs text-blue-400 tracking-widest uppercase mb-3">🏠 EV SAHİBİ: {turkceBuyukHarf(mac?.ev_sahibi)}</h5>
-                                                                                            <label className="cursor-pointer w-full bg-blue-900/50 hover:bg-blue-800 text-blue-300 border border-blue-700 py-3 rounded-lg text-[10px] font-black tracking-widest flex items-center justify-center gap-2 transition-all mb-3">
-                                                                                                <span>⚡ AKILLI PDF (ESAME+TEKNİK) YÜKLE</span>
-                                                                                                <input type="file" accept="application/pdf" className="hidden" onChange={(e) => handleAkilliPdfYukle('ev', e)} />
-                                                                                            </label>
-                                                                                            <div className="grid grid-cols-2 gap-2 mb-3">
-                                                                                                <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors ${ekRaporFotolar['gelisim_ev_esame'] || ekRaporDosyalar['gelisim_ev_esame'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                    📸 ESAME ÇEK {ekRaporFotolar['gelisim_ev_esame'] || ekRaporDosyalar['gelisim_ev_esame'] ? '✅' : ''}
-                                                                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_ev_esame', e)} />
-                                                                                                </label>
-                                                                                                <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors ${ekRaporFotolar['gelisim_ev_teknik'] || ekRaporDosyalar['gelisim_ev_teknik'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                    📸 TEKNİK ÇEK {ekRaporFotolar['gelisim_ev_teknik'] || ekRaporDosyalar['gelisim_ev_teknik'] ? '✅' : ''}
-                                                                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_ev_teknik', e)} />
-                                                                                                </label>
-                                                                                            </div>
-                                                                                            <div className="grid grid-cols-2 gap-2">
-                                                                                                <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors ${ekRaporFotolar['gelisim_ev_yayin'] || ekRaporDosyalar['gelisim_ev_yayin'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                    📹 YAYIN İZNİ {ekRaporFotolar['gelisim_ev_yayin'] || ekRaporDosyalar['gelisim_ev_yayin'] ? '✅' : ''}
-                                                                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_ev_yayin', e)} />
-                                                                                                </label>
-                                                                                                <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors ${ekRaporFotolar['gelisim_ev_foto'] || ekRaporDosyalar['gelisim_ev_foto'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                    📸 FOTO İZNİ {ekRaporFotolar['gelisim_ev_foto'] || ekRaporDosyalar['gelisim_ev_foto'] ? '✅' : ''}
-                                                                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_ev_foto', e)} />
-                                                                                                </label>
-                                                                                            </div>
-                                                                                        </div>
-
-                                                                                        {/* MİSAFİR */}
-                                                                                        <div className="bg-slate-900 p-4 rounded-lg border border-slate-800">
-                                                                                            <h5 className="font-black text-xs text-amber-400 tracking-widest uppercase mb-3">🚌 MİSAFİR: {turkceBuyukHarf(mac?.misafir_takim)}</h5>
-                                                                                            <label className="cursor-pointer w-full bg-amber-900/50 hover:bg-amber-800 text-amber-300 border border-amber-700 py-3 rounded-lg text-[10px] font-black tracking-widest flex items-center justify-center gap-2 transition-all mb-3">
-                                                                                                <span>⚡ AKILLI PDF (ESAME+TEKNİK) YÜKLE</span>
-                                                                                                <input type="file" accept="application/pdf" className="hidden" onChange={(e) => handleAkilliPdfYukle('mis', e)} />
-                                                                                            </label>
-                                                                                            <div className="grid grid-cols-2 gap-2 mb-3">
-                                                                                                <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors ${ekRaporFotolar['gelisim_mis_esame'] || ekRaporDosyalar['gelisim_mis_esame'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                    📸 ESAME ÇEK {ekRaporFotolar['gelisim_mis_esame'] || ekRaporDosyalar['gelisim_mis_esame'] ? '✅' : ''}
-                                                                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_mis_esame', e)} />
-                                                                                                  </label>
-                                                                                                <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors ${ekRaporFotolar['gelisim_mis_teknik'] || ekRaporDosyalar['gelisim_mis_teknik'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                    📸 TEKNİK ÇEK {ekRaporFotolar['gelisim_mis_teknik'] || ekRaporDosyalar['gelisim_mis_teknik'] ? '✅' : ''}
-                                                                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_mis_teknik', e)} />
-                                                                                                </label>
-                                                                                            </div>
-                                                                                            <div className="grid grid-cols-2 gap-2">
-                                                                                                <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors ${ekRaporFotolar['gelisim_mis_yayin'] || ekRaporDosyalar['gelisim_mis_yayin'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                    📹 YAYIN İZNİ {ekRaporFotolar['gelisim_mis_yayin'] || ekRaporDosyalar['gelisim_mis_yayin'] ? '✅' : ''}
-                                                                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_mis_yayin', e)} />
-                                                                                                </label>
-                                                                                                <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors ${ekRaporFotolar['gelisim_mis_foto'] || ekRaporDosyalar['gelisim_mis_foto'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                    📸 FOTO İZNİ {ekRaporFotolar['gelisim_mis_foto'] || ekRaporDosyalar['gelisim_mis_foto'] ? '✅' : ''}
-                                                                                                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_mis_foto', e)} />
-                                                                                                </label>
-                                                                                            </div>
-                                                                                        </div>
-                                                                                    </div>
-
-                                                                                    {/* SAĞLIKÇI VE SAHA GÖREVLİLERİ (YENİ) */}
-                                                                                    <div className="bg-slate-900 p-4 rounded-lg border border-slate-800 mb-6">
-                                                                                        <h5 className="font-black text-[10px] text-emerald-400 tracking-widest uppercase mb-3 border-b border-slate-800 pb-2">🏥 SAĞLIK VE SAHA GÖREVLİLERİ</h5>
-                                                                                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                                                                                            <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors flex flex-col items-center justify-center gap-1 ${ekRaporFotolar['gelisim_saglik'] || ekRaporDosyalar['gelisim_saglik'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                <span className="text-sm">👨‍⚕️</span>
-                                                                                                <span>DOKTOR KARTI {ekRaporFotolar['gelisim_saglik'] || ekRaporDosyalar['gelisim_saglik'] ? '✅' : ''}</span>
-                                                                                                <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_saglik', e)} />
-                                                                                            </label>
-                                                                                            <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors flex flex-col items-center justify-center gap-1 ${ekRaporFotolar['gelisim_att'] || ekRaporDosyalar['gelisim_att'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                <span className="text-sm">🚑</span>
-                                                                                                <span>ATT KARTI {ekRaporFotolar['gelisim_att'] || ekRaporDosyalar['gelisim_att'] ? '✅' : ''}</span>
-                                                                                                <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_att', e)} />
-                                                                                            </label>
-                                                                                            <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors flex flex-col items-center justify-center gap-1 ${ekRaporFotolar['gelisim_sedyeci1'] || ekRaporDosyalar['gelisim_sedyeci1'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                <span className="text-sm">🦽</span>
-                                                                                                <span>1. SEDYECİ {ekRaporFotolar['gelisim_sedyeci1'] || ekRaporDosyalar['gelisim_sedyeci1'] ? '✅' : ''}</span>
-                                                                                                <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_sedyeci1', e)} />
-                                                                                            </label>
-                                                                                            <label className={`cursor-pointer text-[9px] text-center py-2 rounded font-bold transition-colors flex flex-col items-center justify-center gap-1 ${ekRaporFotolar['gelisim_sedyeci2'] || ekRaporDosyalar['gelisim_sedyeci2'] ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                <span className="text-sm">🦽</span>
-                                                                                                <span>2. SEDYECİ {ekRaporFotolar['gelisim_sedyeci2'] || ekRaporDosyalar['gelisim_sedyeci2'] ? '✅' : ''}</span>
-                                                                                                <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleFotoYukle('gelisim_sedyeci2', e)} />
-                                                                                            </label>
-                                                                                        </div>
-                                                                                    </div>
-
-                                                                                    {/* KONTROLLER */}
-                                                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                                                                                        <div className="bg-slate-900 p-4 rounded-lg border border-slate-800">
-                                                                                            <h5 className="font-black text-[10px] text-slate-400 tracking-widest uppercase mb-3 border-b border-slate-800 pb-2">I) ORGANİZASYON KONTROLÜ</h5>
-                                                                                            <div className="space-y-1">
-                                                                                                {gelisimOrganizasyon.map((soru: any) => (
-                                                                                                    <div key={soru.id} className="flex justify-between items-center border-b border-slate-800 py-2">
-                                                                                                        <span className="text-[10px] text-slate-300 w-3/4 pr-2">{soru.text}</span>
-                                                                                                        <div className="flex gap-2 w-1/4 justify-end">
-                                                                                                            <button onClick={() => gelisimGuncelle(soru.id, 'evet')} className={`px-2 py-1 rounded text-[9px] font-black transition-colors ${raporDetay?.gelisim_sorular?.[soru.id] === 'evet' ? 'bg-emerald-600 text-white shadow-inner' : 'bg-slate-800 text-slate-500 border border-slate-700'}`}>EVET</button>
-                                                                                                            <button onClick={() => gelisimGuncelle(soru.id, 'hayir')} className={`px-2 py-1 rounded text-[9px] font-black transition-colors ${raporDetay?.gelisim_sorular?.[soru.id] === 'hayir' ? 'bg-red-600 text-white shadow-inner' : 'bg-slate-800 text-slate-500 border border-slate-700'}`}>HAYIR</button>
-                                                                                                        </div>
-                                                                                                    </div>
-                                                                                                ))}
-                                                                                            </div>
-                                                                                            <div className="mt-3">
-                                                                                                <label className="block text-[9px] text-slate-400 font-bold mb-1">Müsabaka Sonu Değerlendirmesi</label>
-                                                                                                <input type="text" value={raporDetay?.gelisim_sorular?.degerlendirme || ''} onChange={(e: any) => gelisimGuncelle('degerlendirme', e.target.value)} className="w-full outline-none bg-slate-800 text-slate-300 border border-slate-700 px-3 py-2 rounded text-xs font-medium focus:border-blue-500 transition-colors" placeholder="Eksiklik vb. varsa..." />
-                                                                                            </div>
-                                                                                        </div>
-
-                                                                                        <div className="bg-slate-900 p-4 rounded-lg border border-slate-800">
-                                                                                            <h5 className="font-black text-[10px] text-slate-400 tracking-widest uppercase mb-3 border-b border-slate-800 pb-2">II) TEKNİK HUSUSLAR (DK. -60)</h5>
-                                                                                            <div className="grid grid-cols-1 gap-x-4 gap-y-1 max-h-[220px] overflow-y-auto custom-scrollbar pr-2">
-                                                                                                {[...gelisimTeknik, 
-                                                                                                    {id: 'isim_listeleri', text: 'İsim/Akreditasyon Listeleri Teslim Edildi mi?'},
-                                                                                                    {id: 'forma_setleri', text: 'Açık ve Koyu Renk Forma Setleri Getirildi mi?'},
-                                                                                                    {id: 'wc_hijyen', text: "Stadyum WC'leri Hijyenik mi?"},
-                                                                                                    {id: 'soyunma_odasi_kisitlama', text: 'Soyunma Odası Akreditasyon Kısıtlaması Uyarıldı mı?'},
-                                                                                                    {id: 'misafir_tribun_yer', text: 'Misafir Yöneticilere Uygun Yer Ayrıldı mı?'}
-                                                                                                ].map((soru: any) => (
-                                                                                                    <div key={soru.id} className="flex justify-between items-center border-b border-slate-800 py-1.5">
-                                                                                                        <span className="text-[9px] text-slate-300 w-3/4 pr-2">{soru.text}</span>
-                                                                                                        <div className="flex gap-1 w-1/4 justify-end">
-                                                                                                            <button onClick={() => gelisimGuncelle(soru.id, 'evet')} className={`px-2 py-0.5 rounded text-[8px] font-black transition-colors ${raporDetay?.gelisim_sorular?.[soru.id] === 'evet' ? 'bg-emerald-600 text-white shadow-inner' : 'bg-slate-800 text-slate-500 border border-slate-700'}`}>EVET</button>
-                                                                                                            <button onClick={() => gelisimGuncelle(soru.id, 'hayir')} className={`px-2 py-0.5 rounded text-[8px] font-black transition-colors ${raporDetay?.gelisim_sorular?.[soru.id] === 'hayir' ? 'bg-red-600 text-white shadow-inner' : 'bg-slate-800 text-slate-500 border border-slate-700'}`}>HAYIR</button>
-                                                                                                        </div>
-                                                                                                    </div>
-                                                                                                ))}
-                                                                                            </div>
-                                                                                        </div>
-                                                                                    </div>
-
-                                                                                    {/* GÜVENLİK VE İŞLETİMSEL */}
-                                                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                                                                                        <div className="bg-slate-900 p-4 rounded-lg border border-slate-800 space-y-3">
-                                                                                            <div>
-                                                                                                <label className="block text-[10px] text-slate-400 font-bold mb-1">Misafir Takım Geliş Gidişi Nasıl Sağlandı?</label>
-                                                                                                <input type="text" value={raporDetay?.gelisim_sorular?.misafir_gelis_gidis || ''} onChange={(e: any) => gelisimGuncelle('misafir_gelis_gidis', e.target.value)} className="w-full outline-none bg-slate-800 text-slate-300 border border-slate-700 px-3 py-2 rounded text-xs font-medium focus:border-blue-500 transition-colors" placeholder="Otobüs ile vb." />
-                                                                                            </div>
-                                                                                            <div>
-                                                                                                <label className="block text-[10px] text-slate-400 font-bold mb-1">Görevli Resmi Güvenlik Sayısı</label>
-                                                                                                <input type="number" value={raporDetay?.gelisim_sorular?.guvenlik_sayisi || ''} onChange={(e: any) => gelisimGuncelle('guvenlik_sayisi', e.target.value)} className="w-24 outline-none bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1.5 rounded text-xs font-medium text-center focus:border-blue-500 transition-colors" placeholder="Örn: 5" />
-                                                                                            </div>
-                                                                                        </div>
-
-                                                                                        <div className="bg-slate-900 p-4 rounded-lg border border-slate-800 space-y-2">
-                                                                                            <label className="block text-[10px] text-slate-400 font-bold mb-1">İşletimsel Eksiklikler (Sahadaki Eksiklikler)</label>
-                                                                                            <input type="text" value={raporDetay?.gelisim_sorular?.isletimsel_1 || ''} onChange={(e: any) => gelisimGuncelle('isletimsel_1', e.target.value)} className="w-full outline-none bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1.5 rounded text-[10px] focus:border-blue-500 transition-colors" placeholder="1. Eksiklik..." />
-                                                                                            <input type="text" value={raporDetay?.gelisim_sorular?.isletimsel_2 || ''} onChange={(e: any) => gelisimGuncelle('isletimsel_2', e.target.value)} className="w-full outline-none bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1.5 rounded text-[10px] focus:border-blue-500 transition-colors" placeholder="2. Eksiklik..." />
-                                                                                            <input type="text" value={raporDetay?.gelisim_sorular?.isletimsel_3 || ''} onChange={(e: any) => gelisimGuncelle('isletimsel_3', e.target.value)} className="w-full outline-none bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1.5 rounded text-[10px] focus:border-blue-500 transition-colors" placeholder="3. Eksiklik..." />
-                                                                                        </div>
-                                                                                    </div>
-                                                                                    
-                                                                                    <div className="bg-slate-900 p-4 rounded-lg border border-slate-800 mb-6">
-                                                                                        <label className="block text-[10px] text-slate-400 font-bold mb-2 uppercase">Olumlu Bulunmayan Diğer Hususlar (Gelişim Ligi)</label>
-                                                                                        <textarea value={raporDetay?.gelisim_sorular?.olumsuz_diger || ''} onChange={(e: any) => gelisimGuncelle('olumsuz_diger', e.target.value)} className="w-full outline-none bg-slate-800 text-slate-300 border border-slate-700 p-3 rounded text-xs min-h-[60px] resize-none focus:border-blue-500 transition-colors" placeholder="Varsa belirtiniz..."></textarea>
-                                                                                    </div>
-                                                                                </div>
-                                                                            )}
-
-                                                                            {/* 🔥 DARK UI EK RAPORLAR ALANI 🔥 */}
-                                                                            {((raporDetay && Array.isArray(raporDetay.ek_raporlar)) ? raporDetay.ek_raporlar : []).map((ekRapor: any, index: number) => {
-                                                                                const f1 = ekRaporFotolar[`${ekRapor.id}_1`] || ekRaporFotolar[ekRapor.id] || ekRapor.foto_url_1 || ekRapor.foto_url;
-                                                                                const f2 = ekRaporFotolar[`${ekRapor.id}_2`] || ekRapor.foto_url_2;
-                                                                                return (
-                                                                                    <div key={ekRapor.id} className="mb-6 bg-slate-900 p-4 rounded-lg border border-indigo-500 relative animate-fade-in-down">
-                                                                                        <button onClick={() => ekRaporSil(ekRapor.id)} className="absolute top-2 right-2 bg-red-900/50 hover:bg-red-800 text-red-200 px-2 py-1 rounded text-[9px] font-bold border border-red-800 transition-colors z-10">✕ SİL</button>
-                                                                                        <h5 className="font-black text-[10px] text-indigo-400 tracking-widest uppercase mb-3 border-b border-slate-800 pb-2">EK RAPOR (EK-{index + 1})</h5>
-                                                                                        
-                                                                                        <div className="grid grid-cols-2 gap-4 mb-3">
-                                                                                            <label className={`cursor-pointer w-full py-3 rounded-lg text-[9px] font-black tracking-widest flex flex-col items-center justify-center gap-1 transition-all ${f1 ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                <span className="text-lg">📸</span>
-                                                                                                <span>1. FOTO (ZORUNLU) {f1 ? '✅' : ''}</span>
-                                                                                                <input type="file" accept="image/*" className="hidden" onChange={(e: any) => handleFotoYukle(`${ekRapor.id}_1`, e)} />
-                                                                                            </label>
-                                                                                            <label className={`cursor-pointer w-full py-3 rounded-lg text-[9px] font-black tracking-widest flex flex-col items-center justify-center gap-1 transition-all ${f2 ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700'}`}>
-                                                                                                <span className="text-lg">📸</span>
-                                                                                                <span>2. FOTO (OPSİYONEL) {f2 ? '✅' : ''}</span>
-                                                                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFotoYukle(`${ekRapor.id}_2`, e)} />
-                                                                                            </label>
-                                                                                        </div>
-                                                                                        <textarea value={ekRapor.text} onChange={(e: any) => ekRaporGuncelle(ekRapor.id, e.target.value)} className="w-full outline-none bg-slate-800 text-indigo-100 font-medium text-xs leading-relaxed resize-none min-h-[80px] border border-slate-700 p-3 rounded-md" placeholder="Ek rapor detaylarını yazınız..."></textarea>
-                                                                                    </div>
-                                                                                );
-                                                                            })}
-
-                                                                            <div className="mb-6 flex justify-center">
-                                                                                <button onClick={ekRaporEkle} className="bg-indigo-900/40 hover:bg-indigo-800/80 text-indigo-300 font-bold py-3 px-6 rounded-lg shadow-md transition-all text-[10px] flex items-center justify-center gap-2 border border-indigo-700/50 tracking-widest">
-                                                                                    <span className="text-lg">➕</span> YENİ EK RAPOR İLAVE ET
-                                                                                </button>
-                                                                            </div>
-
-                                                                            <button onClick={() => setOnizlemeModu(true)} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-black py-4 rounded-xl shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-transform hover:scale-105 text-xs md:text-sm flex items-center justify-center gap-2 tracking-widest border border-blue-400">
-                                                                                            <span className="text-xl">📄</span> {raporTurunuBelirle(mac.kategori_adi) === 'gelisim' ? 'GELİŞİM VERİLERİNİ ONAYLA VE A4 ÖNİZLE' : 'GİRİŞİ TAMAMLA VE A4 RAPORU ÖNİZLE'}
-                                                                                        </button>
-                                                                        </div>
-                                                                    );
-                                                                })()
-                                                            ) : (
-                                                                <div className="fixed inset-0 z-[200] bg-slate-950/95 flex flex-col backdrop-blur-md animate-fade-in-up">
-                                                                    <div className="flex justify-between items-center p-4 md:p-5 border-b border-slate-800 bg-slate-900 shadow-lg">
-                                                                        <h4 className="font-black text-white text-sm md:text-base tracking-widest flex items-center gap-2"><span className="text-2xl drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">📄</span> RAPOR ÖNİZLEME (GALERİ)</h4>
-                                                                        <button onClick={() => setOnizlemeModu(false)} className="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg font-bold text-xs shadow-lg transition-colors border border-slate-600">✕ GERİ DÖN VE DÜZELT</button>
-                                                                    </div>
-                                                                    
-                                                                    <div className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar flex flex-col items-center">
-                                                                        <div className="w-full max-w-none md:max-w-max shadow-[0_0_50px_rgba(255,255,255,0.1)] transform origin-top mx-auto">
-                                                                            {renderTffRaporu(mac, 'aktif')}
-                                                                        </div>
-                                                                    </div>
-                                                                    
-                                                                    <div className="p-4 md:p-6 bg-slate-900 border-t border-slate-800 flex flex-col sm:flex-row gap-3 md:gap-5 justify-center">
-                                                                        <button onClick={() => tffTutanakIndir(mac, 'aktif')} className="bg-slate-800 hover:bg-slate-700 text-white font-black py-4 px-8 rounded-xl shadow-md transition-colors text-xs md:text-sm flex items-center justify-center gap-2 tracking-widest border border-slate-700">
-                                                                            📸 FOTOĞRAF OLARAK İNDİR
-                                                                        </button>
-                                                                        <button onClick={() => { skorRaporunuGonder(mac.id, 'detayli'); setOnizlemeModu(false); }} disabled={skorKaydediliyor} className={`text-white font-black py-4 px-12 rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all text-xs md:text-sm flex items-center justify-center gap-2 tracking-widest disabled:opacity-70 border ${detayliGonderilmis ? 'bg-amber-600 hover:bg-amber-700 border-amber-500' : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 hover:scale-105'}`}>
-                                                                            {skorKaydediliyor ? '⚙️ İŞLENİYOR...' : (detayliGonderilmis ? '💾 RAPORU GÜNCELLE' : '🚀 YÖNETİME İLET (ONAYLA)')}
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
+                                                <RaporKomutaStudyosu
+                                                    mac={mac}
+                                                    seciliKomiser={seciliKomiser}
+                                                    aktifSehir={aktifSehir}
+                                                    macDurumu={macDurumu}
+                                                    setMacDurumu={setMacDurumu}
+                                                    olayDurumu={olayDurumu}
+                                                    setOlayDurumu={setOlayDurumu}
+                                                    evSkor={evSkor}
+                                                    setEvSkor={setEvSkor}
+                                                    misafirSkor={misafirSkor}
+                                                    setMisafirSkor={setMisafirSkor}
+                                                    skorSecenekleri={skorSecenekleri}
+                                                    raporNotu={raporNotu}
+                                                    handleHizliNotChange={handleHizliNotChange}
+                                                    raporDetay={raporDetay}
+                                                    setRaporDetay={setRaporDetay}
+                                                    raporDetayGuncelle={raporDetayGuncelle}
+                                                    gelisimGuncelle={gelisimGuncelle}
+                                                    hakemListesi={hakemListesi}
+                                                    setHakemListesi={setHakemListesi}
+                                                    gozlemciListesi={gozlemciListesi}
+                                                    setGozlemciListesi={setGozlemciListesi}
+                                                    ekRaporFotolar={ekRaporFotolar}
+                                                    ekRaporDosyalar={ekRaporDosyalar}
+                                                    handleFotoYukle={handleFotoYukle}
+                                                    handleAkilliPdfYukle={handleAkilliPdfYukle}
+                                                    ekRaporEkle={ekRaporEkle}
+                                                    ekRaporSil={ekRaporSil}
+                                                    ekRaporGuncelle={ekRaporGuncelle}
+                                                    skorKaydediliyor={skorKaydediliyor}
+                                                    skorRaporunuGonder={skorRaporunuGonder}
+                                                    raporGonderilmis={raporGonderilmis}
+                                                    detayliGoster={detayliGoster}
+                                                    detayliGonderilmis={detayliGonderilmis}
+                                                    onizlemeModu={onizlemeModu}
+                                                    setOnizlemeModu={setOnizlemeModu}
+                                                    renderTffRaporu={renderTffRaporu}
+                                                    tffTutanakIndir={tffTutanakIndir}
+                                                />
                                             )}
                                         </div>
                                     );
