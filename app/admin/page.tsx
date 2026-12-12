@@ -2621,25 +2621,57 @@ const [macSilArama, setMacSilArama] = useState('')
       }
 
       try {
+          // 1. Ekrandaki görünümü bozmadan klon al ve 296mm kesme kilidini tamamen kaldır
+          const clone = element.cloneNode(true) as HTMLElement;
+          clone.querySelectorAll('style').forEach((s) => s.remove());
+          clone.querySelectorAll('.tff-no-print').forEach((el) => el.remove());
+
+          clone.classList.remove('flex', 'flex-col', 'gap-8', 'bg-slate-200', 'p-4');
+          clone.style.display = 'block';
+          clone.style.background = '#ffffff';
+          clone.style.padding = '0';
+          clone.style.margin = '0';
+          clone.style.width = '100%';
+
+          // 2. Sayfa kutularını ve olay metni kapsayıcılarını çok sayfalı akışa aç
+          clone.querySelectorAll('.print-page, .bolunmez').forEach((pageEl: any) => {
+              pageEl.classList.remove('flex', 'flex-col', 'bolunmez', 'h-[1100px]', 'overflow-hidden');
+              pageEl.style.display = 'block';
+              pageEl.style.height = 'auto';
+              pageEl.style.maxHeight = 'none';
+              pageEl.style.overflow = 'visible';
+          });
+
+          clone.querySelectorAll('.flex-1').forEach((el: any) => {
+              el.classList.remove('flex-1');
+              if (el.classList.contains('flex-col')) {
+                  el.classList.remove('flex', 'flex-col');
+                  el.style.display = 'block';
+              }
+              el.style.height = 'auto';
+              el.style.overflow = 'visible';
+          });
+
+          // 3. Input içindeki hakem ve ihraç metinlerini kesilmeyen düz yazıya çevir
+          const origInputs = element.querySelectorAll('input');
+          const cloneInputs = clone.querySelectorAll('input');
+          cloneInputs.forEach((inp, idx) => {
+              const origInp = origInputs[idx] as HTMLInputElement;
+              const span = document.createElement('span');
+              span.className = inp.className;
+              span.style.display = 'block';
+              span.textContent = origInp?.value || inp.getAttribute('value') || '';
+              inp.parentNode?.replaceChild(span, inp);
+          });
+
           const printWindow = window.open('', '_blank');
           if (!printWindow) {
               alert("Lütfen tarayıcınızın 'Açılır Pencere' (Pop-up) engelleyicisini kapatın.");
               return;
           }
 
-          const reportHtml = element.outerHTML;
+          const reportHtml = clone.outerHTML;
           const doc = printWindow.document;
-          const raporTuru = raporTurunuBelirle(mac.kategori_adi);
-          
-          let printScale = "1";
-          let marginVal = "10mm";
-          if (raporTuru === 'amator') {
-              printScale = "0.90"; 
-              marginVal = "8mm";
-          } else if (raporTuru === 'gelisim') {
-              printScale = "0.85"; 
-              marginVal = "8mm";
-          }
 
           doc.write(`
               <!DOCTYPE html>
@@ -2649,24 +2681,67 @@ const [macSilArama, setMacSilArama] = useState('')
                   <meta charset="utf-8">
                   <script src="https://cdn.tailwindcss.com"></script>
                   <style>
+                      @page { margin: 10mm; size: A4 portrait; }
                       @media print {
-                          @page { margin: ${marginVal}; size: A4 portrait; }
-                          body { 
-                              -webkit-print-color-adjust: exact !important; 
-                              print-color-adjust: exact !important; 
-                              background-color: white !important; 
+                          html, body {
+                              -webkit-print-color-adjust: exact !important;
+                              print-color-adjust: exact !important;
+                              background-color: #ffffff !important;
                               margin: 0 !important;
                               padding: 0 !important;
+                              height: auto !important;
+                              overflow: visible !important;
                           }
                           .tff-no-print { display: none !important; }
-                          .page-break-before-always { page-break-before: always !important; }
-                          .mobile-zoom { 
-                              zoom: ${printScale} !important; 
-                              transform: none !important; 
-                          } 
-                          .bolunmez { page-break-inside: avoid !important; }
+                          .mobile-zoom {
+                              zoom: 1 !important;
+                              transform: none !important;
+                              width: 100% !important;
+                              display: block !important;
+                          }
                       }
                       body { font-family: Arial, sans-serif; background: #ffffff; color: #000000; }
+                      .print-page {
+                          display: block !important;
+                          width: 100% !important;
+                          height: auto !important;
+                          min-height: 0 !important;
+                          max-height: none !important;
+                          overflow: visible !important;
+                          margin: 0 auto !important;
+                          padding: 6mm !important;
+                          border: 2px solid #000000 !important;
+                          -webkit-box-decoration-break: clone;
+                          box-decoration-break: clone;
+                          background: #ffffff !important;
+                          box-sizing: border-box !important;
+                          page-break-inside: auto !important;
+                          break-inside: auto !important;
+                          page-break-after: always !important;
+                          break-after: page !important;
+                      }
+                      .print-page:last-of-type {
+                          page-break-after: auto !important;
+                          break-after: auto !important;
+                      }
+                      .page-break-before-always {
+                          page-break-before: always !important;
+                          break-before: page !important;
+                      }
+                      .tablo-koru, .imza-koru {
+                          page-break-inside: avoid !important;
+                          break-inside: avoid !important;
+                      }
+                      .olay-akis-metni {
+                          display: block !important;
+                          height: auto !important;
+                          overflow: visible !important;
+                          white-space: pre-wrap !important;
+                          word-break: break-word !important;
+                          overflow-wrap: anywhere !important;
+                          page-break-inside: auto !important;
+                          break-inside: auto !important;
+                      }
                       .border-black { border-color: #000000 !important; }
                       .border-double { border-style: double !important; }
                       .border-dashed { border-style: dashed !important; }
@@ -2675,14 +2750,16 @@ const [macSilArama, setMacSilArama] = useState('')
                   </style>
               </head>
               <body>
-                  <div style="width: 100%; max-width: 800px; margin: 0 auto; background: white;">
+                  <div style="width: 100%; max-width: 780px; margin: 0 auto; background: white; display: block;">
                       ${reportHtml}
                   </div>
                   <script>
-                      setTimeout(function() {
-                          window.print();
-                          window.close();
-                      }, 1000);
+                      window.onload = function() {
+                          setTimeout(function() {
+                              window.print();
+                              window.close();
+                          }, 800);
+                      };
                   </script>
               </body>
               </html>
@@ -2917,37 +2994,48 @@ const [macSilArama, setMacSilArama] = useState('')
                           </div>
                       </div>
                   </div>
-                  <h3 className="text-center font-black tracking-widest text-sm mb-2 border-b-2 border-black w-32 mx-auto pb-1 text-black shrink-0">İ H R A Ç L A R</h3>
-                  <div className="border border-black mb-6 text-black shrink-0">
+                  <h3 className="text-center font-black tracking-widest text-sm mb-2 border-b-2 border-black w-32 mx-auto pb-1 text-black shrink-0 tablo-koru">İ H R A Ç L A R</h3>
+                  <div className="border border-black mb-5 text-black shrink-0 tablo-koru">
                       <div className="grid grid-cols-2 text-center text-xs font-bold border-b border-black">
                           <div className="p-1.5 border-r border-black bg-slate-100/50">EV SAHİBİ KULÜP</div><div className="p-1.5 bg-slate-100/50">MİSAFİR KULÜP</div>
                       </div>
-                      <div className="grid grid-cols-2 text-center text-[10px] font-bold border-b border-black bg-slate-50">
-                          <div className="grid grid-cols-12 border-r border-black"><div className="col-span-2 p-1 border-r border-dashed border-black">FORMA NO</div><div className="col-span-7 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
-                          <div className="grid grid-cols-12"><div className="col-span-2 p-1 border-r border-dashed border-black">FORMA NO</div><div className="col-span-7 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
+                      <div className="grid grid-cols-2 text-center text-[9px] font-bold border-b border-black bg-slate-50">
+                          <div className="grid grid-cols-12 border-r border-black"><div className="col-span-3 p-1 border-r border-dashed border-black">FORMA / GÖREV</div><div className="col-span-6 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
+                          <div className="grid grid-cols-12"><div className="col-span-3 p-1 border-r border-dashed border-black">FORMA / GÖREV</div><div className="col-span-6 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
                       </div>
-                      {Array.from({ length: maxSatir }).map((_, idx) => (
-                          <div key={`ihrac-${idx}`} className="grid grid-cols-2 text-center text-[11px] border-b border-dashed border-black last:border-b-0">
-                              <div className="grid grid-cols-12 border-r border-black">
-                                  <div className="col-span-2 p-1 border-r border-dashed border-black"><input readOnly type="text" value={ihracEvListesi[idx]?.forma || ''} className="w-full text-center outline-none bg-transparent pointer-events-none" /></div>
-                                  <div className="col-span-7 p-1 border-r border-dashed border-black"><input readOnly type="text" value={ihracEvListesi[idx]?.isim || ''} className="w-full text-left outline-none bg-transparent px-1 uppercase pointer-events-none" /></div>
-                                  <div className="col-span-3 p-1"><input readOnly type="text" value={ihracEvListesi[idx]?.lisans || ''} className="w-full text-center outline-none bg-transparent pointer-events-none" /></div>
+                      {Array.from({ length: maxSatir }).map((_, idx) => {
+                          const evForma = String(ihracEvListesi[idx]?.forma || '');
+                          const misForma = String(ihracMisListesi[idx]?.forma || '');
+                          return (
+                              <div key={`ihrac-${idx}`} className="grid grid-cols-2 text-center text-[11px] border-b border-dashed border-black last:border-b-0 min-h-[26px]">
+                                  <div className="grid grid-cols-12 border-r border-black items-center">
+                                      <div className={`col-span-3 p-1 border-r border-dashed border-black font-black leading-tight break-words ${evForma.length > 3 ? 'text-[8.5px]' : 'text-[11px]'}`}>{evForma}</div>
+                                      <div className="col-span-6 p-1 border-r border-dashed border-black font-bold text-left px-1.5 uppercase leading-tight break-words">{ihracEvListesi[idx]?.isim || ''}</div>
+                                      <div className="col-span-3 p-1 font-bold text-[10px] break-all">{ihracEvListesi[idx]?.lisans || ''}</div>
+                                  </div>
+                                  <div className="grid grid-cols-12 items-center">
+                                      <div className={`col-span-3 p-1 border-r border-dashed border-black font-black leading-tight break-words ${misForma.length > 3 ? 'text-[8.5px]' : 'text-[11px]'}`}>{misForma}</div>
+                                      <div className="col-span-6 p-1 border-r border-dashed border-black font-bold text-left px-1.5 uppercase leading-tight break-words">{ihracMisListesi[idx]?.isim || ''}</div>
+                                      <div className="col-span-3 p-1 font-bold text-[10px] break-all">{ihracMisListesi[idx]?.lisans || ''}</div>
+                                  </div>
                               </div>
-                              <div className="grid grid-cols-12">
-                                  <div className="col-span-2 p-1 border-r border-dashed border-black"><input readOnly type="text" value={ihracMisListesi[idx]?.forma || ''} className="w-full text-center outline-none bg-transparent pointer-events-none" /></div>
-                                  <div className="col-span-7 p-1 border-r border-dashed border-black"><input readOnly type="text" value={ihracMisListesi[idx]?.isim || ''} className="w-full text-left outline-none bg-transparent px-1 uppercase pointer-events-none" /></div>
-                                  <div className="col-span-3 p-1"><input readOnly type="text" value={ihracMisListesi[idx]?.lisans || ''} className="w-full text-center outline-none bg-transparent pointer-events-none" /></div>
-                              </div>
-                          </div>
-                      ))}
+                          );
+                      })}
                   </div>
-                  <div className="flex-1 flex flex-col text-black">
+                  <div className="block text-black mb-6">
                       <h3 className="font-bold text-xs text-center border-b border-black pb-1 mb-2 uppercase tracking-wide">SEYİRCİ TAŞKINLIKLARI, YÖNETİCİ VE FUTBOLCULARIN HAREKET VE TUTUMLARI</h3>
-                      <div className="w-full flex-1 font-serif text-sm leading-relaxed border border-dashed border-slate-300 p-2 whitespace-pre-wrap min-h-[150px]">
-    {safeRaporDetay?.tff_not || mac.rapor_notu || 'Herhangi bir olay gerçekleşmedi.'}
-</div>
+                      <div className="olay-akis-metni w-full font-serif text-[13px] leading-relaxed border border-slate-400 p-3 rounded whitespace-pre-wrap break-words min-h-[150px]">
+                          {safeRaporDetay?.tff_not || mac.rapor_notu || 'Herhangi bir olay gerçekleşmedi.'}
+                      </div>
                   </div>
-                  <RenderA4Footer />
+                  <div className="mt-6 pt-4 border-t border-black flex justify-between items-end text-black imza-koru">
+                      <div className="text-xs font-bold">Rapor düzenlenme tarihi: <span className="ml-2 border-b border-dotted border-black px-2 pb-0.5">{raporTarihi}</span></div>
+                      <div className="text-center w-48">
+                          <div className="font-serif text-xl text-slate-800 italic opacity-80 mb-0.5" style={{ fontFamily: "'Brush Script MT', cursive" }}>{komiserIlkIsim}</div>
+                          <div className="text-sm font-black uppercase border-b border-black pb-0.5">{komiserTamIsim}</div>
+                          <div className="text-[10px] font-bold mt-1">SAHA KOMİSERİ</div>
+                      </div>
+                  </div>
               </div>
               )}
 
