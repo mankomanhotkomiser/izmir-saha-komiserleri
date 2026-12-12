@@ -3324,24 +3324,28 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                 <div className="grid grid-cols-2 text-center text-xs font-bold border-b border-black">
                                     <div className="p-1.5 border-r border-black bg-slate-100/50">EV SAHİBİ KULÜP</div><div className="p-1.5 bg-slate-100/50">MİSAFİR KULÜP</div>
                                 </div>
-                                <div className="grid grid-cols-2 text-center text-[10px] font-bold border-b border-black bg-slate-50">
-                                    <div className="grid grid-cols-12 border-r border-black"><div className="col-span-2 p-1 border-r border-dashed border-black">FORMA NO</div><div className="col-span-7 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
-                                    <div className="grid grid-cols-12"><div className="col-span-2 p-1 border-r border-dashed border-black">FORMA NO</div><div className="col-span-7 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
+                                <div className="grid grid-cols-2 text-center text-[9px] font-bold border-b border-black bg-slate-50">
+                                    <div className="grid grid-cols-12 border-r border-black"><div className="col-span-3 p-1 border-r border-dashed border-black">FORMA / GÖREV</div><div className="col-span-6 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
+                                    <div className="grid grid-cols-12"><div className="col-span-3 p-1 border-r border-dashed border-black">FORMA / GÖREV</div><div className="col-span-6 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
                                 </div>
-                                {Array.from({ length: maxSatir }).map((_, idx: number) => (
-                                    <div key={`ihrac-${idx}`} className="grid grid-cols-2 text-center text-[11px] border-b border-dashed border-black last:border-b-0 min-h-[26px]">
-                                        <div className="grid grid-cols-12 border-r border-black">
-                                            <div className="col-span-2 p-1 border-r border-dashed border-black font-bold">{ihracEvListesi[idx]?.forma || ''}</div>
-                                            <div className="col-span-7 p-1 border-r border-dashed border-black font-bold text-left px-2">{ihracEvListesi[idx]?.isim || ''}</div>
-                                            <div className="col-span-3 p-1 font-bold">{ihracEvListesi[idx]?.lisans || ''}</div>
+                                {Array.from({ length: maxSatir }).map((_, idx: number) => {
+                                    const evForma = String(ihracEvListesi[idx]?.forma || '');
+                                    const misForma = String(ihracMisListesi[idx]?.forma || '');
+                                    return (
+                                        <div key={`ihrac-${idx}`} className="grid grid-cols-2 text-center text-[11px] border-b border-dashed border-black last:border-b-0 min-h-[28px]">
+                                            <div className="grid grid-cols-12 border-r border-black items-center">
+                                                <div className={`col-span-3 p-1 border-r border-dashed border-black font-black leading-tight break-words ${evForma.length > 3 ? 'text-[8.5px]' : 'text-[11px]'}`}>{evForma}</div>
+                                                <div className="col-span-6 p-1 border-r border-dashed border-black font-bold text-left px-2 leading-tight break-words">{ihracEvListesi[idx]?.isim || ''}</div>
+                                                <div className="col-span-3 p-1 font-bold text-[10px] break-all">{ihracEvListesi[idx]?.lisans || ''}</div>
+                                            </div>
+                                            <div className="grid grid-cols-12 items-center">
+                                                <div className={`col-span-3 p-1 border-r border-dashed border-black font-black leading-tight break-words ${misForma.length > 3 ? 'text-[8.5px]' : 'text-[11px]'}`}>{misForma}</div>
+                                                <div className="col-span-6 p-1 border-r border-dashed border-black font-bold text-left px-2 leading-tight break-words">{ihracMisListesi[idx]?.isim || ''}</div>
+                                                <div className="col-span-3 p-1 font-bold text-[10px] break-all">{ihracMisListesi[idx]?.lisans || ''}</div>
+                                            </div>
                                         </div>
-                                        <div className="grid grid-cols-12">
-                                            <div className="col-span-2 p-1 border-r border-dashed border-black font-bold">{ihracMisListesi[idx]?.forma || ''}</div>
-                                            <div className="col-span-7 p-1 border-r border-dashed border-black font-bold text-left px-2">{ihracMisListesi[idx]?.isim || ''}</div>
-                                            <div className="col-span-3 p-1 font-bold">{ihracMisListesi[idx]?.lisans || ''}</div>
-                                        </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
 
                             <div className="mb-6 text-black block">
@@ -4280,6 +4284,165 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                                                                     )}
                                                                                 </div>
                                                                             </div>
+
+                                                                            {/* 🔥 SAĞLI - SOLLU İHRAÇLAR GİRİŞ TABLOSU (SAĞLIK VE EMNİYETİN HEMEN ALTINDA) 🔥 */}
+                                                                            {raporTurunuBelirle(mac.kategori_adi) === 'amator' && (() => {
+                                                                                const hazirGorevVeFormalar = [
+                                                                                    'YÖNETİCİ',
+                                                                                    'TEKNİK SORUMLU',
+                                                                                    'ANTRENÖR',
+                                                                                    'KALECİ ANTRENÖRÜ',
+                                                                                    'MASÖR',
+                                                                                    'DOKTOR',
+                                                                                    ...Array.from({ length: 100 }, (_, n) => String(n))
+                                                                                ];
+
+                                                                                const evListe = Array.isArray(raporDetay?.ihrac_ev) && raporDetay.ihrac_ev.length > 0
+                                                                                    ? raporDetay.ihrac_ev
+                                                                                    : [{ forma: '', isim: '', lisans: '' }];
+                                                                                const misListe = Array.isArray(raporDetay?.ihrac_mis) && raporDetay.ihrac_mis.length > 0
+                                                                                    ? raporDetay.ihrac_mis
+                                                                                    : [{ forma: '', isim: '', lisans: '' }];
+
+                                                                                const evDoluMu = evListe.some((x: any) => x?.forma || x?.isim || x?.lisans);
+                                                                                const misDoluMu = misListe.some((x: any) => x?.forma || x?.isim || x?.lisans);
+
+                                                                                const evDurum = raporDetay?.ihrac_ev_durum || (evDoluMu ? 'var' : 'yok');
+                                                                                const misDurum = raporDetay?.ihrac_mis_durum || (misDoluMu ? 'var' : 'yok');
+
+                                                                                const ihracDurumDegistir = (takim: 'ev' | 'mis', yeniDurum: string) => {
+                                                                                    const listeAlan = takim === 'ev' ? 'ihrac_ev' : 'ihrac_mis';
+                                                                                    const durumAlan = takim === 'ev' ? 'ihrac_ev_durum' : 'ihrac_mis_durum';
+                                                                                    if (yeniDurum === 'yok') {
+                                                                                        setRaporDetay((prev: any) => ({
+                                                                                            ...prev,
+                                                                                            [durumAlan]: 'yok',
+                                                                                            [listeAlan]: [{ forma: '', isim: '', lisans: '' }]
+                                                                                        }));
+                                                                                    } else {
+                                                                                        setRaporDetay((prev: any) => {
+                                                                                            const mevcut = Array.isArray(prev?.[listeAlan]) && prev[listeAlan].length > 0
+                                                                                                ? prev[listeAlan]
+                                                                                                : [{ forma: '', isim: '', lisans: '' }];
+                                                                                            return { ...prev, [durumAlan]: 'var', [listeAlan]: mevcut };
+                                                                                        });
+                                                                                    }
+                                                                                };
+
+                                                                                const ihracSatirSil = (takim: 'ev' | 'mis', silIdx: number) => {
+                                                                                    const listeAlan = takim === 'ev' ? 'ihrac_ev' : 'ihrac_mis';
+                                                                                    setRaporDetay((prev: any) => {
+                                                                                        const mevcut = Array.isArray(prev?.[listeAlan]) ? [...prev[listeAlan]] : [];
+                                                                                        const kalan = mevcut.filter((_: any, idx: number) => idx !== silIdx);
+                                                                                        return {
+                                                                                            ...prev,
+                                                                                            [listeAlan]: kalan.length > 0 ? kalan : [{ forma: '', isim: '', lisans: '' }]
+                                                                                        };
+                                                                                    });
+                                                                                };
+
+                                                                                const renderIhracKutu = (takim: 'ev' | 'mis', baslikRenk: string, kulupAdi: string, durum: string, satirlar: any[]) => (
+                                                                                    <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
+                                                                                        <label className={`block text-[10px] ${baslikRenk} font-bold mb-2 truncate`}>
+                                                                                            {takim === 'ev' ? '🟥 EV SAHİBİ İHRAÇ (VAR MI?)' : '🟥 MİSAFİR KULÜP İHRAÇ (VAR MI?)'} — {turkceBuyukHarf(kulupAdi)}
+                                                                                        </label>
+                                                                                        <select
+                                                                                            value={durum}
+                                                                                            onChange={(e: any) => ihracDurumDegistir(takim, e.target.value)}
+                                                                                            className={`w-full text-xs outline-none py-2 px-3 font-black cursor-pointer rounded border transition-colors ${
+                                                                                                durum === 'var'
+                                                                                                    ? 'bg-red-950/60 text-red-300 border-red-700'
+                                                                                                    : 'bg-slate-800 text-white border-slate-700'
+                                                                                            }`}
+                                                                                        >
+                                                                                            <option value="yok">YOK</option>
+                                                                                            <option value="var">VAR (İHRAÇ GİRİŞİ AÇ)</option>
+                                                                                        </select>
+
+                                                                                        {durum === 'var' && (
+                                                                                            <div className="mt-3 bg-slate-950/80 border border-slate-700 rounded-lg p-2.5 animate-fade-in-down">
+                                                                                                {/* KLASİK RAPOR SÜTUN BAŞLIKLARI */}
+                                                                                                <div className="grid grid-cols-12 gap-1.5 text-[9px] font-black text-slate-400 border-b border-slate-800 pb-1.5 mb-2 text-center">
+                                                                                                    <div className="col-span-4">FORMA / GÖREV</div>
+                                                                                                    <div className="col-span-5 text-left pl-1">ADI SOYADI</div>
+                                                                                                    <div className="col-span-3">LİSANS NO</div>
+                                                                                                </div>
+
+                                                                                                <div className="space-y-2">
+                                                                                                    {satirlar.map((satir: any, sIdx: number) => (
+                                                                                                        <div key={`ih-${takim}-${sIdx}`} className="grid grid-cols-12 gap-1.5 items-center">
+                                                                                                            <div className="col-span-4">
+                                                                                                                <select
+                                                                                                                    value={satir?.forma || ''}
+                                                                                                                    onChange={(e: any) => ihracGuncelle(takim, sIdx, 'forma', e.target.value)}
+                                                                                                                    className="w-full bg-slate-800 border border-slate-600 text-amber-300 text-[10px] font-black py-2 px-1 rounded outline-none cursor-pointer focus:border-red-500"
+                                                                                                                >
+                                                                                                                    <option value="">-- SEÇ --</option>
+                                                                                                                    <optgroup label="KULÜBE / GÖREVLİ">
+                                                                                                                        {hazirGorevVeFormalar.slice(0, 6).map((g) => (
+                                                                                                                            <option key={`${takim}-g-${g}`} value={g}>{g}</option>
+                                                                                                                        ))}
+                                                                                                                    </optgroup>
+                                                                                                                    <optgroup label="FORMA NO (0 - 99)">
+                                                                                                                        {hazirGorevVeFormalar.slice(6).map((no) => (
+                                                                                                                            <option key={`${takim}-n-${no}`} value={no}>{no}</option>
+                                                                                                                        ))}
+                                                                                                                    </optgroup>
+                                                                                                                </select>
+                                                                                                            </div>
+
+                                                                                                            <div className="col-span-5">
+                                                                                                                <input
+                                                                                                                    type="text"
+                                                                                                                    value={satir?.isim || ''}
+                                                                                                                    onChange={(e: any) => ihracGuncelle(takim, sIdx, 'isim', turkceBuyukHarf(e.target.value))}
+                                                                                                                    placeholder="Adı Soyadı..."
+                                                                                                                    className="w-full bg-slate-800 border border-slate-600 text-white text-[11px] font-bold py-2 px-2 rounded outline-none focus:border-red-500"
+                                                                                                                />
+                                                                                                            </div>
+
+                                                                                                            <div className="col-span-3 flex items-center gap-1">
+                                                                                                                <input
+                                                                                                                    type="text"
+                                                                                                                    value={satir?.lisans || ''}
+                                                                                                                    onChange={(e: any) => ihracGuncelle(takim, sIdx, 'lisans', turkceBuyukHarf(e.target.value))}
+                                                                                                                    placeholder="Lisans"
+                                                                                                                    className="w-full bg-slate-800 border border-slate-600 text-white text-[11px] font-bold py-2 px-1.5 text-center rounded outline-none focus:border-red-500"
+                                                                                                                />
+                                                                                                                {satirlar.length > 1 && (
+                                                                                                                    <button
+                                                                                                                        type="button"
+                                                                                                                        onClick={() => ihracSatirSil(takim, sIdx)}
+                                                                                                                        className="bg-red-900/70 hover:bg-red-700 text-white text-[10px] font-black px-1.5 py-2 rounded shrink-0"
+                                                                                                                        title="Satırı Sil"
+                                                                                                                    >
+                                                                                                                        ✕
+                                                                                                                    </button>
+                                                                                                                )}
+                                                                                                            </div>
+                                                                                                        </div>
+                                                                                                    ))}
+                                                                                                </div>
+
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => ihracSatirEkle(takim)}
+                                                                                                    className="mt-2.5 w-full bg-slate-800 hover:bg-slate-700 text-red-300 border border-slate-700 py-1.5 rounded text-[10px] font-black tracking-wider transition-colors"
+                                                                                                >
+                                                                                                    + YENİ İHRAÇ SATIRI EKLE
+                                                                                                </button>
+                                                                                            </div>
+                                                                                        )}
+                                                                                    </div>
+                                                                                );
+
+                                                                                return (
+                                                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                                                                                        {renderIhracKutu('ev', 'text-red-400', mac?.ev_sahibi || 'EV SAHİBİ', evDurum, evListe)}
+                                                                                        {renderIhracKutu('mis', 'text-rose-400', mac?.misafir_takim || 'MİSAFİR', misDurum, misListe)}
+                                                                                    </div>
+                                                                                );
+                                                                            })()}
 
                                                                             <div className="mb-6 bg-slate-900 p-3 rounded-lg border border-slate-800">
                                                                                 <label className="block text-[10px] text-amber-400 font-bold mb-2">SİSTEM NOTU / MÜSABAKA OLAYLARI / İHRAÇLAR</label>
