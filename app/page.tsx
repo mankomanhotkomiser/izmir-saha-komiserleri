@@ -3136,19 +3136,96 @@ const [kucukHeader, setKucukHeader] = useState(false);
   const [gonderimAnimasyon, setGonderimAnimasyon] = useState<GonderimAnimasyonDurumu | null>(null);
   // 🔥 MAÇ ÖNÜ KAYITLARI (DİJİTAL AJANDA) 🔥
   const [macOnuAcikMac, setMacOnuAcikMac] = useState<any | null>(null);
-  const [macOnuForm, setMacOnuForm] = useState({ hakem: '', y_hakem_1: '', y_hakem_2: '', hakem_4: '', gozlemci: '', saglik: '', guvenlik: '', ozel_not: '' });
+  const [macOnuForm, setMacOnuForm] = useState<{
+      hakem: string;
+      y_hakem_1: string;
+      y_hakem_2: string;
+      hakem_4: string;
+      gozlemci: string;
+      saglik: string;
+      guvenlik: string;
+      ozel_not: string;
+      mac_onu_ihraclar: Array<{
+          id: number;
+          takim: 'ev' | 'mis';
+          forma: string;
+          dakika: string;
+          neden: '2_sari' | 'direkt_kirmizi';
+      }>;
+  }>({
+      hakem: '',
+      y_hakem_1: '',
+      y_hakem_2: '',
+      hakem_4: '',
+      gozlemci: '',
+      saglik: '',
+      guvenlik: '',
+      ozel_not: '',
+      mac_onu_ihraclar: []
+  });
+  const [macOnuIhracPanel, setMacOnuIhracPanel] = useState<{
+      acik: boolean;
+      takim: 'ev' | 'mis';
+      kisiTuru: 'futbolcu' | 'gorevli';
+      forma: string;
+      gorev: string;
+      dakika: string;
+      neden: '2_sari' | 'direkt_kirmizi';
+  }>({
+      acik: false,
+      takim: 'ev',
+      kisiTuru: 'futbolcu',
+      forma: '',
+      gorev: 'TEKNİK SORUMLU',
+      dakika: '',
+      neden: 'direkt_kirmizi'
+  });
   const [macOnuKaydediliyor, setMacOnuKaydediliyor] = useState(false);
+
+  const macOnuIhracCumlesiUret = (mac: any, kayit: { takim: 'ev' | 'mis'; forma: string; dakika: string; neden: string }) => {
+      const takimAdi = kayit.takim === 'ev'
+          ? turkceBuyukHarf(mac?.ev_sahibi || 'EV SAHİBİ')
+          : turkceBuyukHarf(mac?.misafir_takim || 'MİSAFİR TAKIM');
+      const dk = String(kayit.dakika || '').trim();
+      const zamanMetni = dk === 'MS'
+          ? 'Müsabaka bitiminde (MS)'
+          : dk === 'DA'
+          ? 'Devre arasında (DA)'
+          : dk !== ''
+          ? `Müsabakanın ${dk}. dakikasında`
+          : 'Müsabaka esnasında';
+      const kisiMetni = KULUBE_IHRAC_GOREVLERI.includes(kayit.forma)
+          ? `${takimAdi} yedek kulübesinden (${kayit.forma})`
+          : `${takimAdi} takımından ${kayit.forma} forma numaralı oyuncu`;
+      const nedenMetni = kayit.neden === '2_sari'
+          ? 'ikinci sarı karttan kırmızı kartla ihraç edilmiştir.'
+          : 'direkt kırmızı kartla ihraç edilmiştir.';
+      return `${zamanMetni} ${kisiMetni} ${nedenMetni}`;
+  };
 
   const macOnuPenceresiAc = (mac: any) => {
       let detay: any = {};
       try { if (typeof mac.tff_rapor_detaylari === 'string') detay = JSON.parse(mac.tff_rapor_detaylari); else if (mac.tff_rapor_detaylari) detay = mac.tff_rapor_detaylari; } catch(e) {}
       
       setMacOnuForm({
-          hakem: detay.hakem || '', y_hakem_1: detay.y_hakem_1 || '',
-          y_hakem_2: detay.y_hakem_2 || '', hakem_4: detay.hakem_4 || '',
-          gozlemci: detay.gozlemci || '', 
-          saglik: detay.saglik || '', guvenlik: detay.guvenlik || '',
-          ozel_not: detay.ozel_not ?? mac.rapor_notu ?? ''
+          hakem: detay.hakem || '',
+          y_hakem_1: detay.y_hakem_1 || '',
+          y_hakem_2: detay.y_hakem_2 || '',
+          hakem_4: detay.hakem_4 || '',
+          gozlemci: detay.gozlemci || '',
+          saglik: detay.saglik || '',
+          guvenlik: detay.guvenlik || '',
+          ozel_not: detay.ozel_not ?? mac.rapor_notu ?? '',
+          mac_onu_ihraclar: Array.isArray(detay.mac_onu_ihraclar) ? detay.mac_onu_ihraclar : []
+      });
+      setMacOnuIhracPanel({
+          acik: false,
+          takim: 'ev',
+          kisiTuru: 'futbolcu',
+          forma: '',
+          gorev: 'TEKNİK SORUMLU',
+          dakika: '',
+          neden: 'direkt_kirmizi'
       });
       setMacOnuAcikMac(mac);
   };
@@ -3163,6 +3240,61 @@ const [kucukHeader, setKucukHeader] = useState(false);
           
           const temizDeger = (val: string) => (!val || val === 'YENI_KAYIT') ? '' : turkceBuyukHarf(val).trim();
 
+          // Açık panelde yazılıp "Listeye Ekle"ye basılmamış ihraç varsa otomatik dahil et
+          const nihaiOnIhraclar = [...(Array.isArray(macOnuForm.mac_onu_ihraclar) ? macOnuForm.mac_onu_ihraclar : [])];
+          if (macOnuIhracPanel.acik) {
+              const acikForma = macOnuIhracPanel.kisiTuru === 'futbolcu' ? macOnuIhracPanel.forma.trim() : macOnuIhracPanel.gorev;
+              if (acikForma !== '') {
+                  nihaiOnIhraclar.push({
+                      id: Date.now(),
+                      takim: macOnuIhracPanel.takim,
+                      forma: acikForma,
+                      dakika: macOnuIhracPanel.dakika.trim(),
+                      neden: macOnuIhracPanel.neden
+                  });
+              }
+          }
+
+          // Maç sonu raporundaki 3. İHRAÇLAR tablosunu (varsa girilmiş isim/lisansı koruyarak) senkronize et
+          const ihracTablosuSenkronla = (takimTipi: 'ev' | 'mis', mevcutListeHam: any[]) => {
+              const mevcutDolu = (Array.isArray(mevcutListeHam) ? mevcutListeHam : []).filter(
+                  (x: any) => x && (String(x.forma || '').trim() !== '' || String(x.isim || '').trim() !== '' || String(x.lisans || '').trim() !== '')
+              );
+              const takimOnIhraclari = nihaiOnIhraclar.filter((x) => x.takim === takimTipi);
+              const kullanilanIndeksler = new Set<number>();
+
+              const yeniTablo = takimOnIhraclari.map((item) => {
+                  const eslesenIdx = mevcutDolu.findIndex(
+                      (m: any, idx: number) => !kullanilanIndeksler.has(idx) && String(m.forma || '').trim() === item.forma
+                  );
+                  if (eslesenIdx !== -1) {
+                      kullanilanIndeksler.add(eslesenIdx);
+                      return {
+                          ...mevcutDolu[eslesenIdx],
+                          forma: item.forma,
+                          dakika: item.dakika,
+                          neden: item.neden
+                      };
+                  }
+                  return {
+                      forma: item.forma,
+                      isim: '',
+                      lisans: '',
+                      dakika: item.dakika,
+                      neden: item.neden
+                  };
+              });
+
+              // Daha önce isim veya lisans girilmiş ekstra kayıt varsa kaybetme
+              mevcutDolu.forEach((m: any, idx: number) => {
+                  if (!kullanilanIndeksler.has(idx) && (String(m.isim || '').trim() !== '' || String(m.lisans || '').trim() !== '')) {
+                      yeniTablo.push(m);
+                  }
+              });
+
+              return yeniTablo.length > 0 ? yeniTablo : [{ forma: '', isim: '', lisans: '' }, { forma: '', isim: '', lisans: '' }];
+          };
+
           const guncelDetay = {
               ...mevcutDetay,
               hakem: temizDeger(macOnuForm.hakem),
@@ -3172,7 +3304,10 @@ const [kucukHeader, setKucukHeader] = useState(false);
               gozlemci: temizDeger(macOnuForm.gozlemci),
               saglik: macOnuForm.saglik,
               guvenlik: macOnuForm.guvenlik,
-              ozel_not: macOnuForm.ozel_not // 🔥 Sadece ajanda hafızasında tutulur, onaylanmadan Admin'e gitmez!
+              ozel_not: macOnuForm.ozel_not,
+              mac_onu_ihraclar: nihaiOnIhraclar,
+              ihrac_ev: ihracTablosuSenkronla('ev', mevcutDetay.ihrac_ev),
+              ihrac_mis: ihracTablosuSenkronla('mis', mevcutDetay.ihrac_mis)
           };
           
           const payload: any = { 
@@ -3929,7 +4064,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
     else {
       setAcikSkorMacId(mac.id);
       
-      // 🔥 YENİ ZIRH: Skor girilmemiş olsa bile ön kayıt bilgilerini (Hakemler ve Notlar) DAİMA yükle! 🔥
+      // 🔥 YENİ ZIRH: Skor girilmemiş olsa bile ön kayıt bilgilerini (Hakemler, İhraçlar ve Notlar) DAİMA yükle! 🔥
       const parsedDetay = parseDetay(mac.tff_rapor_detaylari);
       const birlesikDetay = { ...defaultRaporDetay, ...parsedDetay };
       
@@ -3951,7 +4086,23 @@ const [kucukHeader, setKucukHeader] = useState(false);
           });
       }
 
-      const baslangicNotu = mac.skor_girildi ? (mac.rapor_notu || '') : (parsedDetay.ozel_not || '');
+      const macOnuIhracListesi = Array.isArray(parsedDetay.mac_onu_ihraclar) ? parsedDetay.mac_onu_ihraclar : [];
+      const ihracOtoMetin = macOnuIhracListesi
+          .map((item: any) => macOnuIhracCumlesiUret(mac, item))
+          .join('\n');
+
+      let baslangicNotu = '';
+      if (mac.skor_girildi) {
+          baslangicNotu = mac.rapor_notu || birlesikDetay.tff_not || '';
+      } else {
+          const ajandaNotu = String(parsedDetay.ozel_not || '').trim();
+          if (ihracOtoMetin && ajandaNotu) {
+              baslangicNotu = ajandaNotu.includes(ihracOtoMetin) ? ajandaNotu : `${ihracOtoMetin}\n\n${ajandaNotu}`;
+          } else {
+              baslangicNotu = ihracOtoMetin || ajandaNotu;
+          }
+      }
+
       if ((!birlesikDetay.tff_not || String(birlesikDetay.tff_not).trim() === '') && baslangicNotu) {
           birlesikDetay.tff_not = baslangicNotu;
       }
@@ -3962,7 +4113,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
       setRaporNotu(baslangicNotu || birlesikDetay.tff_not || '');
       setPilotAsamaTab(mac.skor_girildi && detayliRaporGosterilirMi(mac.kategori_adi) ? 'detayli' : 'hizli');
 
-      // Sadece skor ve durumları "skor_girildi" ise ekrana bas, değilse boş bırak
+      // Skor girilmişse kayıtlı durumu getir; girilmemişse ve maç önü ihracı varsa otomatik 'teknik_olay' seç
       if (mac.skor_girildi) {
         setEvSkor(mac.ev_sahibi_skor != null ? String(mac.ev_sahibi_skor) : '');
         setMisafirSkor(mac.misafir_skor != null ? String(mac.misafir_skor) : '');
@@ -3972,7 +4123,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
         setEvSkor(''); 
         setMisafirSkor(''); 
         setMacDurumu(''); 
-        setOlayDurumu('olaysiz'); 
+        setOlayDurumu(macOnuIhracListesi.length > 0 ? 'teknik_olay' : 'olaysiz'); 
       }
     }
   }
@@ -6751,106 +6902,83 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                 <h2 className="text-sm md:text-base font-black text-white tracking-widest uppercase flex items-center gap-2">
                                     <span>📝</span> MAÇ ÖNÜ KAYITLARI
                                 </h2>
-                                <button onClick={() => setMacOnuAcikMac(null)} className="text-slate-400 hover:text-white font-bold text-2xl leading-none">✕</button>
+                                <button type="button" onClick={() => setMacOnuAcikMac(null)} className="text-slate-400 hover:text-white font-bold text-2xl leading-none">✕</button>
                             </div>
                             
-                            <form onSubmit={macOnuKaydetSubmit} className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50 custom-scrollbar flex flex-col gap-6">
-                                <div className="bg-blue-50 border border-blue-200 p-4 rounded-xl text-center shadow-inner">
-                                    <span className="block text-[10px] md:text-xs text-blue-600 font-bold mb-1 uppercase tracking-widest">MÜSABAKA</span>
-                                    <span className="text-sm md:text-base font-black text-blue-900 uppercase">{macOnuAcikMac.ev_sahibi} - {macOnuAcikMac.misafir_takim}</span>
+                            <form onSubmit={macOnuKaydetSubmit} className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50 custom-scrollbar flex flex-col gap-5">
+                                <div className="bg-blue-50 border border-blue-200 p-3.5 rounded-xl text-center shadow-inner">
+                                    <span className="block text-[10px] md:text-xs text-blue-600 font-bold mb-0.5 uppercase tracking-widest">
+                                        {turkceBuyukHarf(macOnuAcikMac.kategori_adi || 'MÜSABAKA')}
+                                    </span>
+                                    <span className="text-sm md:text-base font-black text-blue-900 uppercase">
+                                        {turkceBuyukHarf(macOnuAcikMac.ev_sahibi)} - {turkceBuyukHarf(macOnuAcikMac.misafir_takim)}
+                                    </span>
                                 </div>
 
+                                {/* 1. STATÜYE GÖRE TAM SATIR ALT ALTA HAKEM & GÖZLEMCİ LİSTESİ */}
                                 {(() => {
-                                                                      const renderHakemSecici = (tip: 'hakem' | 'gozlemci', alan: string, label: string) => {
+                                    const hakemModu = getHakemGosterimModu(macOnuAcikMac.kategori_adi);
 
-                                        // @ts-ignore
-
+                                    const renderHakemSecici = (tip: 'hakem' | 'gozlemci', alan: 'hakem' | 'y_hakem_1' | 'y_hakem_2' | 'hakem_4' | 'gozlemci', label: string) => {
                                         const deger = macOnuForm[alan] || '';
-
                                         return (
-
-                                            <div key={alan}>
-
+                                            <div key={alan} className="w-full">
                                                 <label className="block text-[10px] md:text-xs font-bold text-slate-600 mb-1 uppercase tracking-wider">{label}</label>
-
                                                 <AkilliKisiSecici
-
                                                     tip={tip}
-
                                                     deger={deger}
-
                                                     liste={tip === 'hakem' ? hakemListesi : gozlemciListesi}
-
                                                     sehir={seciliKomiser?.sehir || aktifSehir || 'izmir'}
-
                                                     tema="acik"
-
                                                     onChange={(yeniDeger) => setMacOnuForm({ ...macOnuForm, [alan]: yeniDeger })}
-
                                                     onYeniKaydedildi={(yeniIsim) => {
-
                                                         if (tip === 'hakem') {
-
                                                             setHakemListesi((prev: string[]) =>
-
                                                                 prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
-
                                                                     ? prev
-
                                                                     : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
-
                                                             );
-
                                                         } else {
-
                                                             setGozlemciListesi((prev: string[]) =>
-
                                                                 prev.some((x) => aramaNormalize(x) === aramaNormalize(yeniIsim))
-
                                                                     ? prev
-
                                                                     : [...prev, yeniIsim].sort((a, b) => a.localeCompare(b, 'tr-TR'))
-
                                                             );
-
                                                         }
-
                                                     }}
-
                                                 />
-
                                             </div>
-
                                         );
-
                                     };
 
                                     return (
-                                        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-4">
-                                            <h3 className="font-black text-xs md:text-sm text-slate-800 uppercase tracking-widest border-b border-slate-100 pb-2 mb-4">HAKEM & GÖZLEMCİ LİSTESİ</h3>
+                                        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3.5">
+                                            <h3 className="font-black text-xs md:text-sm text-slate-800 uppercase tracking-widest border-b border-slate-100 pb-2">
+                                                HAKEM &amp; GÖZLEMCİ LİSTESİ
+                                            </h3>
                                             
                                             {renderHakemSecici("hakem", "hakem", "Orta Hakem")}
                                             
-                                            {getHakemGosterimModu(macOnuAcikMac.kategori_adi) !== 'tek_hakem' && (
-                                                <div className="grid grid-cols-2 gap-3">
+                                            {hakemModu !== 'tek_hakem' && (
+                                                <Fragment>
                                                     {renderHakemSecici("hakem", "y_hakem_1", "1. Yardımcı Hakem")}
                                                     {renderHakemSecici("hakem", "y_hakem_2", "2. Yardımcı Hakem")}
-                                                </div>
+                                                </Fragment>
                                             )}
 
-                                            {(getHakemGosterimModu(macOnuAcikMac.kategori_adi) === 'dort_ve_gozlemci' || getHakemGosterimModu(macOnuAcikMac.kategori_adi) === 'dort_kutu') && (
+                                            {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') && (
                                                 renderHakemSecici("hakem", "hakem_4", "4. Hakem")
                                             )}
 
-                                            {(getHakemGosterimModu(macOnuAcikMac.kategori_adi) === 'uc_ve_gozlemci' || getHakemGosterimModu(macOnuAcikMac.kategori_adi) === 'dort_ve_gozlemci') && (
+                                            {(hakemModu === 'uc_ve_gozlemci' || hakemModu === 'dort_ve_gozlemci') && (
                                                 renderHakemSecici("gozlemci", "gozlemci", "Müsabaka Gözlemcisi")
                                             )}
                                             
-                                            {/* 🔥 EMNİYET VE SAĞLIK EKLENTİSİ 🔥 */}
-                                            <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100 mt-2">
+                                            {/* SAĞLIKÇI VE EMNİYET YAN YANA */}
+                                            <div className="grid grid-cols-2 gap-3.5 pt-3 border-t border-slate-100">
                                                 <div>
                                                     <label className="block text-[10px] md:text-xs font-bold text-slate-600 mb-1 uppercase tracking-wider">Sağlıkçı (Var/Yok)</label>
-                                                    <select value={macOnuForm.saglik} onChange={e => setMacOnuForm({...macOnuForm, saglik: e.target.value})} className="w-full bg-slate-100 border border-slate-300 text-slate-800 font-bold px-3 py-2.5 rounded-lg focus:border-blue-500 focus:outline-none uppercase text-xs cursor-pointer shadow-sm transition-colors">
+                                                    <select value={macOnuForm.saglik} onChange={e => setMacOnuForm({...macOnuForm, saglik: e.target.value})} className="w-full bg-slate-100 border-2 border-slate-300 text-slate-800 font-black px-3 py-2.5 rounded-xl focus:border-blue-500 focus:outline-none uppercase text-xs cursor-pointer shadow-sm transition-colors">
                                                         <option value="" disabled>-- SEÇ --</option>
                                                         <option value="var">VAR</option>
                                                         <option value="yok">YOK</option>
@@ -6858,7 +6986,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                                 </div>
                                                 <div>
                                                     <label className="block text-[10px] md:text-xs font-bold text-slate-600 mb-1 uppercase tracking-wider">Emniyet (Var/Yok)</label>
-                                                    <select value={macOnuForm.guvenlik} onChange={e => setMacOnuForm({...macOnuForm, guvenlik: e.target.value})} className="w-full bg-slate-100 border border-slate-300 text-slate-800 font-bold px-3 py-2.5 rounded-lg focus:border-blue-500 focus:outline-none uppercase text-xs cursor-pointer shadow-sm transition-colors">
+                                                    <select value={macOnuForm.guvenlik} onChange={e => setMacOnuForm({...macOnuForm, guvenlik: e.target.value})} className="w-full bg-slate-100 border-2 border-slate-300 text-slate-800 font-black px-3 py-2.5 rounded-xl focus:border-blue-500 focus:outline-none uppercase text-xs cursor-pointer shadow-sm transition-colors">
                                                         <option value="" disabled>-- SEÇ --</option>
                                                         <option value="var">VAR</option>
                                                         <option value="yok">YOK</option>
@@ -6868,14 +6996,337 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                         </div>
                                     );
                                 })()}
-                                
-                                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                                    <h3 className="font-black text-xs md:text-sm text-slate-800 uppercase tracking-widest border-b border-slate-100 pb-2 mb-4">SAHA İÇİ NOTLARI (AJANDA)</h3>
-                                    <textarea value={macOnuForm.ozel_not} onChange={e => setMacOnuForm({...macOnuForm, ozel_not: e.target.value})} className="w-full bg-slate-100 border border-slate-300 text-slate-800 font-medium px-4 py-3 rounded-lg focus:border-blue-500 focus:outline-none min-h-[120px] text-sm shadow-inner" placeholder="Maç sırasındaki notlarınızı buraya yazın... (Örn: 7 numaralı oyuncu ihraç edildi)"></textarea>
-                                    <p className="text-[10px] text-slate-500 mt-2 font-bold leading-tight">Bu notlar, maç sonu raporu doldururken otomatik olarak karşınıza çıkacaktır.</p>
+
+                                {/* 2. EV SAHİBİ VE MİSAFİR İHRAÇ KAYITLARI (OPSİYONEL) */}
+                                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3.5">
+                                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                                        <h3 className="font-black text-xs md:text-sm text-slate-800 uppercase tracking-widest flex items-center gap-1.5">
+                                            <span className="inline-block w-2.5 h-3.5 bg-red-600 rounded-sm"></span>
+                                            <span>İHRAÇ KAYITLARI (OPSİYONEL)</span>
+                                        </h3>
+                                        {macOnuForm.mac_onu_ihraclar.length > 0 && (
+                                            <span className="bg-red-100 text-red-700 border border-red-200 text-[10px] font-black px-2 py-0.5 rounded-full">
+                                                {macOnuForm.mac_onu_ihraclar.length} İHRAÇ
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setMacOnuIhracPanel({
+                                                    acik: true,
+                                                    takim: 'ev',
+                                                    kisiTuru: 'futbolcu',
+                                                    forma: '',
+                                                    gorev: 'TEKNİK SORUMLU',
+                                                    dakika: '',
+                                                    neden: 'direkt_kirmizi'
+                                                })
+                                            }
+                                            className={`py-2.5 px-3 rounded-xl font-black text-xs border-2 transition-all flex items-center justify-center gap-1.5 shadow-sm ${
+                                                macOnuIhracPanel.acik && macOnuIhracPanel.takim === 'ev'
+                                                    ? 'bg-slate-900 text-white border-slate-900'
+                                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-900 border-slate-300'
+                                            }`}
+                                        >
+                                            <span>➕</span>
+                                            <span>EV SAHİBİ İHRAÇ</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setMacOnuIhracPanel({
+                                                    acik: true,
+                                                    takim: 'mis',
+                                                    kisiTuru: 'futbolcu',
+                                                    forma: '',
+                                                    gorev: 'TEKNİK SORUMLU',
+                                                    dakika: '',
+                                                    neden: 'direkt_kirmizi'
+                                                })
+                                            }
+                                            className={`py-2.5 px-3 rounded-xl font-black text-xs border-2 transition-all flex items-center justify-center gap-1.5 shadow-sm ${
+                                                macOnuIhracPanel.acik && macOnuIhracPanel.takim === 'mis'
+                                                    ? 'bg-amber-500 text-slate-950 border-amber-600'
+                                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300'
+                                            }`}
+                                        >
+                                            <span>➕</span>
+                                            <span>MİSAFİR İHRAÇ</span>
+                                        </button>
+                                    </div>
+
+                                    {/* İHRAÇ EKLEME KARTI */}
+                                    {macOnuIhracPanel.acik && (
+                                        <div className="bg-slate-50 border-2 border-red-300 rounded-xl p-3.5 space-y-3 animate-fade-in-down">
+                                            <div className="flex items-center justify-between">
+                                                <span className={`text-[10px] font-black px-2.5 py-1 rounded uppercase tracking-wider ${
+                                                    macOnuIhracPanel.takim === 'ev'
+                                                        ? 'bg-slate-900 text-white'
+                                                        : 'bg-amber-400 text-slate-950'
+                                                }`}>
+                                                    {macOnuIhracPanel.takim === 'ev'
+                                                        ? `🏠 EV: ${turkceBuyukHarf(macOnuAcikMac.ev_sahibi)}`
+                                                        : `🚌 MİSAFİR: ${turkceBuyukHarf(macOnuAcikMac.misafir_takim)}`}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMacOnuIhracPanel({ ...macOnuIhracPanel, acik: false })}
+                                                    className="text-xs font-black text-slate-500 hover:text-red-600 px-2 py-0.5"
+                                                >
+                                                    ✕ İPTAL
+                                                </button>
+                                            </div>
+
+                                            {/* FUTBOLCU / KULÜBE SEÇİMİ */}
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMacOnuIhracPanel({ ...macOnuIhracPanel, kisiTuru: 'futbolcu' })}
+                                                    className={`py-2 rounded-lg text-[11px] font-black border ${
+                                                        macOnuIhracPanel.kisiTuru === 'futbolcu'
+                                                            ? 'bg-red-600 text-white border-red-700'
+                                                            : 'bg-white text-slate-600 border-slate-300'
+                                                    }`}
+                                                >
+                                                    ⚽ FUTBOLCU (FORMA NO)
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMacOnuIhracPanel({ ...macOnuIhracPanel, kisiTuru: 'gorevli' })}
+                                                    className={`py-2 rounded-lg text-[11px] font-black border ${
+                                                        macOnuIhracPanel.kisiTuru === 'gorevli'
+                                                            ? 'bg-slate-800 text-white border-slate-900'
+                                                            : 'bg-white text-slate-600 border-slate-300'
+                                                    }`}
+                                                >
+                                                    👔 KULÜBE / GÖREVLİ
+                                                </button>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {/* FORMA NO VEYA GÖREV */}
+                                                <div>
+                                                    <label className="block text-[10px] font-black text-slate-600 uppercase mb-1">
+                                                        {macOnuIhracPanel.kisiTuru === 'futbolcu' ? 'Forma Numarası' : 'Kulübe Görevi'}
+                                                    </label>
+                                                    {macOnuIhracPanel.kisiTuru === 'futbolcu' ? (
+                                                        <input
+                                                            type="text"
+                                                            inputMode="numeric"
+                                                            maxLength={2}
+                                                            value={macOnuIhracPanel.forma}
+                                                            onChange={(e) =>
+                                                                setMacOnuIhracPanel({
+                                                                    ...macOnuIhracPanel,
+                                                                    forma: e.target.value.replace(/[^0-9]/g, '').slice(0, 2)
+                                                                })
+                                                            }
+                                                            placeholder="Örn: 4, 77, 99"
+                                                            className="w-full bg-white border-2 border-slate-300 focus:border-red-500 rounded-xl px-3 py-2.5 text-sm font-black text-slate-900 text-center outline-none"
+                                                        />
+                                                    ) : (
+                                                        <select
+                                                            value={macOnuIhracPanel.gorev}
+                                                            onChange={(e) => setMacOnuIhracPanel({ ...macOnuIhracPanel, gorev: e.target.value })}
+                                                            className="w-full bg-white border-2 border-slate-300 focus:border-red-500 rounded-xl px-3 py-2.5 text-xs font-black text-slate-900 outline-none"
+                                                        >
+                                                            {KULUBE_IHRAC_GOREVLERI.map((grv) => (
+                                                                <option key={grv} value={grv}>{grv}</option>
+                                                            ))}
+                                                        </select>
+                                                    )}
+                                                </div>
+
+                                                {/* DAKİKA VEYA DA / MS */}
+                                                <div>
+                                                    <label className="block text-[10px] font-black text-slate-600 uppercase mb-1">
+                                                        İhraç Dakikası
+                                                    </label>
+                                                    <div className="flex gap-1.5">
+                                                        <input
+                                                            type="text"
+                                                            maxLength={6}
+                                                            value={macOnuIhracPanel.dakika}
+                                                            onChange={(e) =>
+                                                                setMacOnuIhracPanel({
+                                                                    ...macOnuIhracPanel,
+                                                                    dakika: turkceBuyukHarf(e.target.value).replace(/[^0-9+DAMS]/g, '')
+                                                                })
+                                                            }
+                                                            placeholder="Örn: 68 veya 90+3"
+                                                            className="flex-1 min-w-0 bg-white border-2 border-slate-300 focus:border-red-500 rounded-xl px-2.5 py-2.5 text-sm font-black text-slate-900 text-center outline-none"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setMacOnuIhracPanel({ ...macOnuIhracPanel, dakika: 'DA' })}
+                                                            className={`px-2.5 rounded-xl text-[10px] font-black border-2 shrink-0 ${
+                                                                macOnuIhracPanel.dakika === 'DA'
+                                                                    ? 'bg-amber-500 text-slate-950 border-amber-600'
+                                                                    : 'bg-white text-slate-700 border-slate-300'
+                                                            }`}
+                                                            title="Devre Arası"
+                                                        >
+                                                            DA
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setMacOnuIhracPanel({ ...macOnuIhracPanel, dakika: 'MS' })}
+                                                            className={`px-2.5 rounded-xl text-[10px] font-black border-2 shrink-0 ${
+                                                                macOnuIhracPanel.dakika === 'MS'
+                                                                    ? 'bg-red-600 text-white border-red-700'
+                                                                    : 'bg-white text-slate-700 border-slate-300'
+                                                            }`}
+                                                            title="Maç Sonu"
+                                                        >
+                                                            MS
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* İHRAÇ NEDENİ (2. SARI / DİREKT KIRMIZI) */}
+                                            <div>
+                                                <label className="block text-[10px] font-black text-slate-600 uppercase mb-1">
+                                                    Kart / İhraç Şekli
+                                                </label>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMacOnuIhracPanel({ ...macOnuIhracPanel, neden: '2_sari' })}
+                                                        className={`py-2.5 px-2 rounded-xl text-xs font-black border-2 transition-all ${
+                                                            macOnuIhracPanel.neden === '2_sari'
+                                                                ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-sm'
+                                                                : 'bg-white text-slate-600 border-slate-300'
+                                                        }`}
+                                                    >
+                                                        🟨🟥 2. SARIDAN
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMacOnuIhracPanel({ ...macOnuIhracPanel, neden: 'direkt_kirmizi' })}
+                                                        className={`py-2.5 px-2 rounded-xl text-xs font-black border-2 transition-all ${
+                                                            macOnuIhracPanel.neden === 'direkt_kirmizi'
+                                                                ? 'bg-red-600 text-white border-red-700 shadow-sm'
+                                                                : 'bg-white text-slate-600 border-slate-300'
+                                                        }`}
+                                                    >
+                                                        🟥 DİREKT KIRMIZI
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const secilenForma =
+                                                        macOnuIhracPanel.kisiTuru === 'futbolcu'
+                                                            ? macOnuIhracPanel.forma.trim()
+                                                            : macOnuIhracPanel.gorev;
+                                                    if (!secilenForma) {
+                                                        alert('⚠️ Lütfen ihraç edilen oyuncunun forma numarasını giriniz.');
+                                                        return;
+                                                    }
+                                                    const yeniKayit = {
+                                                        id: Date.now(),
+                                                        takim: macOnuIhracPanel.takim,
+                                                        forma: secilenForma,
+                                                        dakika: macOnuIhracPanel.dakika.trim(),
+                                                        neden: macOnuIhracPanel.neden
+                                                    };
+                                                    setMacOnuForm((prev) => ({
+                                                        ...prev,
+                                                        mac_onu_ihraclar: [...prev.mac_onu_ihraclar, yeniKayit]
+                                                    }));
+                                                    setMacOnuIhracPanel({
+                                                        ...macOnuIhracPanel,
+                                                        acik: false,
+                                                        forma: '',
+                                                        dakika: ''
+                                                    });
+                                                }}
+                                                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-3 rounded-xl shadow tracking-wider uppercase"
+                                            >
+                                                ✅ İHRACI LİSTEYE EKLE
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {/* EKLENEN İHRAÇLAR LİSTESİ */}
+                                    {macOnuForm.mac_onu_ihraclar.length === 0 ? (
+                                        !macOnuIhracPanel.acik && (
+                                            <p className="text-[11px] text-slate-400 font-bold text-center py-1">
+                                                Henüz ihraç kaydı eklenmedi. İhraç olduğunda yukarıdaki butonlardan ekleyebilirsiniz.
+                                            </p>
+                                        )
+                                    ) : (
+                                        <div className="space-y-2 pt-1">
+                                            {macOnuForm.mac_onu_ihraclar.map((item) => {
+                                                const isKulube = KULUBE_IHRAC_GOREVLERI.includes(item.forma);
+                                                const dkEtiket =
+                                                    item.dakika === 'MS'
+                                                        ? 'Maç Sonu'
+                                                        : item.dakika === 'DA'
+                                                        ? 'Devre Arası'
+                                                        : item.dakika
+                                                        ? `Dk. ${item.dakika}`
+                                                        : 'Dk. Belirtilmedi';
+                                                return (
+                                                    <div
+                                                        key={item.id}
+                                                        className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                                                    >
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            <span
+                                                                className={`text-[10px] font-black px-2 py-1 rounded shrink-0 ${
+                                                                    item.takim === 'ev'
+                                                                        ? 'bg-slate-900 text-white'
+                                                                        : 'bg-amber-400 text-slate-950'
+                                                                }`}
+                                                            >
+                                                                {item.takim === 'ev' ? 'EV' : 'MİS'}
+                                                            </span>
+                                                            <span className="bg-red-600 text-white text-xs font-black px-2 py-0.5 rounded shrink-0">
+                                                                {isKulube ? item.forma : `#${item.forma}`}
+                                                            </span>
+                                                            <div className="text-xs font-bold text-slate-700 truncate">
+                                                                <span>{dkEtiket}</span>
+                                                                <span className="mx-1 text-slate-400">•</span>
+                                                                <span className={item.neden === '2_sari' ? 'text-amber-700' : 'text-red-700'}>
+                                                                    {item.neden === '2_sari' ? '2. Sarıdan' : 'Direkt Kırmızı'}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setMacOnuForm((prev) => ({
+                                                                    ...prev,
+                                                                    mac_onu_ihraclar: prev.mac_onu_ihraclar.filter((x) => x.id !== item.id)
+                                                                }))
+                                                            }
+                                                            className="bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-black text-xs px-2.5 py-1 rounded-lg transition-colors shrink-0"
+                                                            title="İhracı Kaldır"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
                                 
-                                <button type="submit" disabled={macOnuKaydediliyor} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg uppercase tracking-widest transition-colors mb-4 md:mb-0 flex items-center justify-center gap-2">
+                                {/* 3. SAHA İÇİ NOTLARI (AJANDA) */}
+                                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                                    <h3 className="font-black text-xs md:text-sm text-slate-800 uppercase tracking-widest border-b border-slate-100 pb-2 mb-3">SAHA İÇİ NOTLARI (AJANDA)</h3>
+                                    <textarea value={macOnuForm.ozel_not} onChange={e => setMacOnuForm({...macOnuForm, ozel_not: e.target.value})} className="w-full bg-slate-100 border border-slate-300 text-slate-800 font-medium px-4 py-3 rounded-lg focus:border-blue-500 focus:outline-none min-h-[110px] text-sm shadow-inner" placeholder="Maç sırasındaki ekstra olay ve notlarınızı buraya yazın..."></textarea>
+                                    <p className="text-[10px] text-slate-500 mt-2 font-bold leading-tight">Bu notlar ve yukarıdaki ihraç kayıtları, maç sonu raporu doldururken otomatik olarak karşınıza çıkacaktır.</p>
+                                </div>
+                                
+                                <button type="submit" disabled={macOnuKaydediliyor} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-lg uppercase tracking-widest transition-colors mb-4 md:mb-0 flex items-center justify-center gap-2 shrink-0">
                                     {macOnuKaydediliyor ? '⚙️ KAYDEDİLİYOR...' : '💾 BİLGİLERİ HAFIZAYA AL'}
                                 </button>
                             </form>
