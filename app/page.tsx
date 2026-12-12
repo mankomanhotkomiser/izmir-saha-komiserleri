@@ -1309,6 +1309,8 @@ const [kucukHeader, setKucukHeader] = useState(false);
   const [mazeretNotu, setMazeretNotu] = useState('')
   const [acikSkorMacId, setAcikSkorMacId] = useState<number | null>(null)
   const [onizlemeModu, setOnizlemeModu] = useState<boolean>(false);
+  const [pilotAsamaTab, setPilotAsamaTab] = useState<'hizli' | 'detayli'>('hizli');
+  const [pilotKlasikGorunum, setPilotKlasikGorunum] = useState<boolean>(false);
   const [evSkor, setEvSkor] = useState<string>('')
   const [misafirSkor, setMisafirSkor] = useState<string>('')
   const [macDurumu, setMacDurumu] = useState<'' | 'oynandi' | 'yarida_kaldi' | 'oynanmadi' | 'takimlar_cikmadi'>('')
@@ -2150,10 +2152,16 @@ const [kucukHeader, setKucukHeader] = useState(false);
           });
       }
 
+      const baslangicNotu = mac.skor_girildi ? (mac.rapor_notu || '') : (parsedDetay.ozel_not || '');
+      if ((!birlesikDetay.tff_not || String(birlesikDetay.tff_not).trim() === '') && baslangicNotu) {
+          birlesikDetay.tff_not = baslangicNotu;
+      }
+
       setEkRaporFotolar(yeniFotolar);
       setEkRaporDosyalar({}); 
       setRaporDetay(birlesikDetay); 
-      setRaporNotu(mac.skor_girildi ? (mac.rapor_notu || '') : (parsedDetay.ozel_not || '')); // Onaylanana kadar sadece ajanda hafızasından çeker
+      setRaporNotu(baslangicNotu || birlesikDetay.tff_not || '');
+      setPilotAsamaTab(mac.skor_girildi && detayliRaporGosterilirMi(mac.kategori_adi) ? 'detayli' : 'hizli');
 
       // Sadece skor ve durumları "skor_girildi" ise ekrana bas, değilse boş bırak
       if (mac.skor_girildi) {
@@ -2172,7 +2180,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
 
   const handleHizliNotChange = (val: string) => {
       setRaporNotu(val);
-      if (olayDurumu !== 'emniyetlik_olay') { setRaporDetay((prev:any) => ({ ...prev, tff_not: val })); }
+      setRaporDetay((prev: any) => ({ ...prev, tff_not: val }));
   };
 
   const raporDetayGuncelle = (alan: string, deger: any) => { setRaporDetay((prev:any) => ({ ...prev, [alan]: deger })); }
@@ -2392,23 +2400,6 @@ const [kucukHeader, setKucukHeader] = useState(false);
       }
 
       try {
-          // 🔥 YÜKSEK ÇÖZÜNÜRLÜKLÜ VE KÜÇÜK BOYUTLU (VEKTÖREL) PDF MOTORU 🔥
-          // Input, textarea ve select değerlerini klonlanacak HTML'e kazıyoruz ki print ekranında boş çıkmasın
-          const inputs = element.querySelectorAll('input');
-          inputs.forEach((input: any) => { input.setAttribute('value', input.value); });
-          
-          const textareas = element.querySelectorAll('textarea');
-          textareas.forEach((ta: any) => { ta.innerHTML = ta.value; });
-          
-          const selects = element.querySelectorAll('select');
-          selects.forEach((sel: any) => {
-              const options = sel.querySelectorAll('option');
-              options.forEach((opt: any) => {
-                  if (opt.value === sel.value) opt.setAttribute('selected', 'selected');
-                  else opt.removeAttribute('selected');
-              });
-          });
-
           const printWindow = window.open('', '_blank');
           if (!printWindow) {
               alert("Lütfen tarayıcınızın 'Açılır Pencere' (Pop-up) engelleyicisini kapatın.");
@@ -2426,49 +2417,44 @@ const [kucukHeader, setKucukHeader] = useState(false);
             <meta charset="utf-8">
             <script src="https://cdn.tailwindcss.com"></script>
             <style>
+                @page { margin: 10mm; size: A4 portrait; }
                 @media print {
-                    @page { margin: 8mm; size: A4 portrait; }
-                    body { 
-                        -webkit-print-color-adjust: exact !important; 
-                        print-color-adjust: exact !important; 
-                        background-color: white !important; 
+                    html, body {
+                        -webkit-print-color-adjust: exact !important;
+                        print-color-adjust: exact !important;
+                        background-color: #ffffff !important;
                         margin: 0 !important;
                         padding: 0 !important;
+                        height: auto !important;
+                        overflow: visible !important;
                     }
                     .tff-no-print { display: none !important; }
-                    /* Mobil görünüm zoomu printte iptal edilir, A4'e tam oturur */
-                    .mobile-zoom { zoom: 1 !important; transform: none !important; } 
+                    .mobile-zoom { zoom: 1 !important; transform: none !important; min-width: 0 !important; width: 100% !important; border: none !important; padding: 0 !important; }
+                    .rapor-akis-kapsayici { display: block !important; height: auto !important; overflow: visible !important; }
+                    .imza-blogu { break-inside: avoid !important; page-break-inside: avoid !important; }
+                    .tablo-satir-koru { break-inside: avoid !important; page-break-inside: avoid !important; }
+                    .page-break-before-always { break-before: page !important; page-break-before: always !important; }
                 }
                 body { font-family: Arial, sans-serif; background: #ffffff; color: #000000; }
                 .border-black { border-color: #000000 !important; }
-                table { width: 100%; border-collapse: collapse; }
-                th, td { border: 1px solid black; padding: 4px; }
-                
-                /* Gelişim Ligi sayfalarını bölmek için mükemmel komut */
-                .page-break-before-always { page-break-before: always; }
-                
-                /* Kutu içindeki yazıları vektörel ve temiz göstermek için */
-                textarea, input, select { 
-                    border: none !important; 
-                    background: transparent !important; 
-                    resize: none !important; 
-                    outline: none !important;
-                    box-shadow: none !important;
-                    appearance: none !important;
-                    -webkit-appearance: none !important;
+                .olay-metni-alani {
+                    white-space: pre-wrap !important;
+                    word-break: break-word !important;
+                    overflow-wrap: anywhere !important;
+                    overflow: visible !important;
+                    height: auto !important;
                 }
             </style>
         </head>
         <body>
-            <div style="width: 100%; max-width: 800px; margin: 0 auto; background: white;">
+            <div class="rapor-akis-kapsayici" style="width: 100%; max-width: 790px; margin: 0 auto; background: white;">
                 ${reportHtml}
             </div>
             <script>
-                // Resimlerin (Gelişim Ligi esamelerinin vb.) yüklenmesi için çok kısa bir bekleme
                 setTimeout(function() {
                     window.print();
                     window.close();
-                }, 1200);
+                }, 1000);
             </script>
         </body>
         </html>
@@ -3104,7 +3090,8 @@ const [kucukHeader, setKucukHeader] = useState(false);
   };
 
         const renderTffRaporu = (mac: any, prefix: string) => {
-            let safeRaporDetay = prefix === 'aktif' ? raporDetay : parseDetay(mac?.tff_rapor_detaylari);
+            const canliOnizlemeMi = prefix === 'aktif';
+            const safeRaporDetay = canliOnizlemeMi ? raporDetay : parseDetay(mac?.tff_rapor_detaylari);
             const raporTuru = raporTurunuBelirle(mac?.kategori_adi);
             const hakemModu = getHakemGosterimModu(mac?.kategori_adi);
 
@@ -3113,62 +3100,73 @@ const [kucukHeader, setKucukHeader] = useState(false);
             const komiserIlkIsim = typeof komiserTamIsim === 'string' ? komiserTamIsim.split(' ')[0] : 'KOMİSER';
             const komiserTelefon = seciliKomiser?.telefon || '';
 
-            const ihracEvListesi = Array.isArray(safeRaporDetay.ihrac_ev) ? safeRaporDetay.ihrac_ev : [];
-            const ihracMisListesi = Array.isArray(safeRaporDetay.ihrac_mis) ? safeRaporDetay.ihrac_mis : [];
-            const ekRaporlarListesi = Array.isArray(safeRaporDetay.ek_raporlar) ? safeRaporDetay.ek_raporlar : [];
-            const maxSatir = Math.max(ihracEvListesi.length, ihracMisListesi.length) || 1;
-            const raporTarihi = safeRaporDetay.islem_saati ? new Date(safeRaporDetay.islem_saati).toLocaleDateString('tr-TR') : new Date().toLocaleDateString('tr-TR');
+            const ihracEvListesi = (Array.isArray(safeRaporDetay?.ihrac_ev) ? safeRaporDetay.ihrac_ev : []).filter(
+                (x: any) => x?.forma || x?.isim || x?.lisans
+            );
+            const ihracMisListesi = (Array.isArray(safeRaporDetay?.ihrac_mis) ? safeRaporDetay.ihrac_mis : []).filter(
+                (x: any) => x?.forma || x?.isim || x?.lisans
+            );
+            const maxSatir = Math.max(ihracEvListesi.length, ihracMisListesi.length, 2);
 
-            const gelisimPrintFotolar = prefix === 'aktif'
-                ? Object.keys(ekRaporFotolar).filter((k: string) => k.startsWith('gelisim_')).reduce((obj: any, key: string) => { obj[key] = ekRaporFotolar[key]; return obj; }, {})
-                : (safeRaporDetay.gelisim_fotolar || {});
-            // 🔥 KLAVYE SORUNUNU ÇÖZEN, HIZLI "SKOR KUTUSU" STİLİ HAKEM SEÇİCİ 🔥
-            const renderKaranlikHakemSecici = (tip: 'hakem' | 'gozlemci', alan: string, deger: string) => {
-                const liste = tip === 'hakem' ? hakemListesi : gozlemciListesi;
+            const ekRaporlarListesi = Array.isArray(safeRaporDetay?.ek_raporlar) ? safeRaporDetay.ek_raporlar : [];
+            const raporTarihi = safeRaporDetay?.islem_saati
+                ? new Date(safeRaporDetay.islem_saati).toLocaleDateString('tr-TR')
+                : new Date().toLocaleDateString('tr-TR');
 
-                if (prefix !== 'aktif') {
-                    return <span className="w-full text-[11px] font-black ml-2 block text-slate-800">{temizHakem(deger)}</span>;
-                }
+            // 🔥 ÖNİZLEME VE PDF İÇİN KESİNTİSİZ OLAY METNİ ZIRHI (tff_not boşsa raporNotu / mac.rapor_notu devreye girer) 🔥
+            const birlesikOlayMetni =
+                (safeRaporDetay?.tff_not && String(safeRaporDetay.tff_not).trim() !== '')
+                    ? String(safeRaporDetay.tff_not)
+                    : canliOnizlemeMi
+                    ? String(raporNotu || mac?.rapor_notu || '')
+                    : String(mac?.rapor_notu || '');
 
-                // Eğer kaydedilmiş değer listede yoksa otomatik "Elle Gir" modundadır
-                const elleGirModu = deger === 'YENI_KAYIT' || (deger && !liste.includes(deger));
+            const gosterilecekEvSkor = canliOnizlemeMi
+                ? (macDurumu === 'oynandi' ? (evSkor !== '' ? evSkor : '-') : '-')
+                : (mac?.ev_sahibi_skor !== null && mac?.ev_sahibi_skor !== undefined ? mac.ev_sahibi_skor : '-');
 
-                if (elleGirModu) {
-                    return (
-                        <div className="flex gap-1 w-full ml-2 items-center">
-                            <input
-                                type="text"
-                                value={deger === 'YENI_KAYIT' ? '' : deger}
-                                onChange={(e) => raporDetayGuncelle(alan, turkceBuyukHarf(e.target.value))}
-                                placeholder="Buraya İsmi Yazınız..."
-                                className="w-full text-center outline-none bg-yellow-50 border-2 border-slate-300 py-1 font-black text-slate-800 rounded shadow-inner text-[10px] md:text-xs"
-                                autoFocus />
-                            <button type="button" onClick={() => raporDetayGuncelle(alan, '')} className="bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded text-xs font-bold shadow-sm">✕</button>
-                        </div>
-                    );
-                }
+            const gosterilecekMisSkor = canliOnizlemeMi
+                ? (macDurumu === 'oynandi' ? (misafirSkor !== '' ? misafirSkor : '-') : '-')
+                : (mac?.misafir_skor !== null && mac?.misafir_skor !== undefined ? mac.misafir_skor : '-');
 
-                return (
-                    <select
-                        value={deger || ''}
-                        onChange={(e) => raporDetayGuncelle(alan, e.target.value)}
-                        className="w-full text-center outline-none bg-slate-50 border-2 border-slate-300 py-1 font-black text-slate-800 rounded text-[10px] md:text-[11px] ml-2 cursor-pointer shadow-sm focus:border-blue-500 transition-colors"
-                    >
-                        <option value="" disabled>-- SEÇ --</option>
-                        <option value="YENI_KAYIT">✍️ LİSTEDE YOK (ELLE GİR)</option>
-                        {liste.map((l: string, i: number) => <option key={i} value={l}>{l}</option>)}
-                    </select>
-                );
-            };
+            const gelisimPrintFotolar = canliOnizlemeMi
+                ? {
+                      ...(safeRaporDetay?.gelisim_fotolar || {}),
+                      ...Object.keys(ekRaporFotolar)
+                          .filter((k: string) => k.startsWith('gelisim_'))
+                          .reduce((obj: any, key: string) => {
+                              obj[key] = ekRaporFotolar[key];
+                              return obj;
+                          }, {})
+                  }
+                : (safeRaporDetay?.gelisim_fotolar || {});
 
-            // A4 SAYFA TASARIMI İÇİN YARDIMCI BİLEŞENLER
+            const renderResmiGorevliIsmi = (deger: any) => (
+                <span className="w-full text-[11px] font-black ml-2 block text-black uppercase">
+                    {temizHakem(deger) || '-'}
+                </span>
+            );
+
+            const saglikMetni =
+                safeRaporDetay?.saglik === 'var' || safeRaporDetay?.saglik_adi === 'VAR'
+                    ? 'VAR'
+                    : safeRaporDetay?.saglik === 'yok' || safeRaporDetay?.saglik_adi === 'YOK'
+                    ? 'YOK'
+                    : '-';
+
+            const guvenlikMetni =
+                safeRaporDetay?.guvenlik === 'var' || safeRaporDetay?.guvenlik_amiri === 'VAR'
+                    ? 'VAR'
+                    : safeRaporDetay?.guvenlik === 'yok' || safeRaporDetay?.guvenlik_amiri === 'YOK'
+                    ? 'YOK'
+                    : '-';
+
             const RenderA4Header = () => {
                 const katAdi = String(mac?.kategori_adi || '').toLocaleUpperCase('tr-TR');
                 let ustBaslik = "GELİŞİM LİGLERİ";
                 let sagLogo = "/gelisim-logo.png";
 
                 if (katAdi.includes('KADIN') || katAdi.includes('KIZ')) {
-                    // Kadınlar Ligi Akıllı Logo ve Başlık Seçici
                     if (katAdi.includes('SÜPER')) {
                         ustBaslik = "KADINLAR SÜPER LİGİ";
                         sagLogo = "/kadin-super.png";
@@ -3183,12 +3181,11 @@ const [kucukHeader, setKucukHeader] = useState(false);
                         sagLogo = "/kadin-3.png";
                     } else {
                         ustBaslik = "KADIN LİGLERİ";
-                        sagLogo = "/kadin-logo.png"; // Kategori tam belli değilse genel kadın logosu
+                        sagLogo = "/kadin-logo.png";
                     }
                 }
-                // PGL tamamen sistemden sökülüp atıldı!
                 return (
-                    <div className="flex items-center justify-between mb-4 pb-2 shrink-0">
+                    <div className="flex items-center justify-between mb-4 pb-2 tablo-satir-koru">
                         <div className="w-1/4 flex justify-start items-center"><img src={GELISIM_SOL_LOGO} crossOrigin="anonymous" alt="TFF Sol" className="h-16 md:h-20 w-auto drop-shadow-md" /></div>
                         <div className="text-center flex-col items-center justify-center w-2/4">
                             <h2 className="font-extrabold text-lg md:text-xl uppercase tracking-widest text-black">TÜRKİYE FUTBOL FEDERASYONU</h2>
@@ -3200,10 +3197,8 @@ const [kucukHeader, setKucukHeader] = useState(false);
                 );
             };
 
-            // isEk prop'u geldiğinde skor kutularını kaldırır, sadece takım adını bırakır
-            // isEk (Ek Belge) kuralı çalışırsa skorları atar, başlıkları birbirine yaklaştırıp küçültür
             const RenderA4MatchInfo = ({ isEk = false }: { isEk?: boolean }) => (
-                <>
+                <div className="tablo-satir-koru">
                     <div className={`border border-black font-bold ${isEk ? 'mb-2 text-[10px]' : 'mb-4 text-xs'}`}>
                         <div className="flex border-b border-black text-center bg-slate-100">
                             <div className="w-1/5 border-r border-black p-1 flex items-center justify-center text-[10px] md:text-xs">MAÇ TARİHİ</div>
@@ -3218,16 +3213,16 @@ const [kucukHeader, setKucukHeader] = useState(false);
                             <div className="w-1/5 p-1.5 truncate">{turkceBuyukHarf(mac.kategori_adi)}</div>
                         </div>
                     </div>
-                    
+
                     {!isEk ? (
-                        <div className="border-2 border-black text-xs font-bold mb-6">
+                        <div className="border-2 border-black text-xs font-bold mb-5">
                             <div className="grid grid-cols-6 border-b border-black">
                                 <div className="col-span-5 border-r border-black p-2 flex gap-2 items-center"><span className="w-40 text-slate-600">EV SAHİBİ TAKIM ADI</span> <span className="text-sm uppercase">{turkceBuyukHarf(mac.ev_sahibi)}</span></div>
-                                <div className="col-span-1 grid grid-cols-2 bg-slate-100"><div className="flex items-center justify-center border-r border-slate-300 text-[10px] text-slate-600 font-bold">SKOR</div><div className="flex items-center justify-center text-xl font-black">{prefix === 'aktif' ? (evSkor || '-') : (mac.ev_sahibi_skor !== null ? mac.ev_sahibi_skor : '-')}</div></div>
+                                <div className="col-span-1 grid grid-cols-2 bg-slate-100"><div className="flex items-center justify-center border-r border-slate-300 text-[10px] text-slate-600 font-bold">SKOR</div><div className="flex items-center justify-center text-xl font-black">{gosterilecekEvSkor}</div></div>
                             </div>
                             <div className="grid grid-cols-6">
                                 <div className="col-span-5 border-r border-black p-2 flex gap-2 items-center"><span className="w-40 text-slate-600">MİSAFİR TAKIM ADI</span> <span className="text-sm uppercase">{turkceBuyukHarf(mac.misafir_takim)}</span></div>
-                                <div className="col-span-1 grid grid-cols-2 bg-slate-100"><div className="flex items-center justify-center border-r border-slate-300 text-[10px] text-slate-600 font-bold">SKOR</div><div className="flex items-center justify-center text-xl font-black">{prefix === 'aktif' ? (misafirSkor || '-') : (mac.misafir_skor !== null ? mac.misafir_skor : '-')}</div></div>
+                                <div className="col-span-1 grid grid-cols-2 bg-slate-100"><div className="flex items-center justify-center border-r border-slate-300 text-[10px] text-slate-600 font-bold">SKOR</div><div className="flex items-center justify-center text-xl font-black">{gosterilecekMisSkor}</div></div>
                             </div>
                         </div>
                     ) : (
@@ -3236,11 +3231,11 @@ const [kucukHeader, setKucukHeader] = useState(false);
                             <div className="w-1/2 p-1.5 flex gap-2 items-center justify-center"><span className="text-slate-600">MİSAFİR:</span> <span className="uppercase truncate font-black">{turkceBuyukHarf(mac.misafir_takim)}</span></div>
                         </div>
                     )}
-                </>
+                </div>
             );
 
             const RenderA4Footer = () => (
-                <div className="mt-8 border-t border-black pt-2 flex justify-between items-end">
+                <div className="mt-8 border-t border-black pt-3 flex justify-between items-end imza-blogu">
                     <div className="text-[10px] text-slate-500 font-bold">* Bu belge Saha Operasyon Merkezi üzerinden dijital olarak oluşturulmuştur.</div>
                     <div className="text-right">
                         <div className="text-[10px] font-bold">SAHA KOMİSERİ</div>
@@ -3249,44 +3244,41 @@ const [kucukHeader, setKucukHeader] = useState(false);
                 </div>
             );
 
-            const RenderTamSayfaResim = ({ url, baslik }: { url: string; baslik: string; }) => (
-                <div className="flex flex-col h-full mb-4">
+            const RenderTamSayfaResim = ({ url, baslik }: { url: string; baslik: string }) => (
+                <div className="mb-4">
                     <h3 className="text-center font-black text-lg tracking-widest uppercase mb-4 py-2 bg-slate-100 border border-slate-300 rounded">{baslik}</h3>
-                    <div className="flex-1 border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center p-2 min-h-[400px]">
+                    <div className="border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center p-2 min-h-[420px]">
                         <img src={url} crossOrigin="anonymous" alt={baslik} className="max-w-full max-h-[700px] object-contain shadow-sm" />
                     </div>
                 </div>
             );
+
             return (
-                <div id={`${prefix}-form-${mac?.id}`} className="min-w-[700px] w-full bg-white p-6 border-2 border-black relative font-sans text-black shadow-sm mx-auto flex flex-col gap-6 mobile-zoom">
+                <div id={`${prefix}-form-${mac?.id}`} className="rapor-akis-kapsayici min-w-[700px] max-w-[790px] w-full bg-white p-6 border-2 border-black relative font-sans text-black shadow-sm mx-auto block space-y-6 mobile-zoom">
                     <style dangerouslySetInnerHTML={{ __html: `@media (max-width: 768px) { .mobile-zoom { zoom: 0.5; } }` }} />
 
-                    {/* ========================================================== */}
-                    {/* ANA TFF RAPORU (SAYFA 1 ve 2) */}
-                    {/* ========================================================== */}
-
                     {raporTuru === 'amator' && (
-                        <div className="border-[3px] border-double border-slate-600 p-4 bolunmez">
-                            <div className="flex flex-col items-center mb-6 border-b-[3px] border-double border-red-600 pb-4 relative">
+                        <div className="border-[3px] border-double border-slate-700 p-5 block">
+                            <div className="flex flex-col items-center mb-5 border-b-[3px] border-double border-red-600 pb-4 relative tablo-satir-koru">
                                 <img src={AMATOR_MERKEZ_LOGO} crossOrigin="anonymous" alt="TFF Merkez" className="h-16 w-auto mb-2 drop-shadow-md" />
                                 <div className="text-[10px] font-black tracking-widest text-[#E30A17] mb-1">TFF</div>
                                 <h2 className="font-extrabold text-xl md:text-2xl tracking-widest mt-1 text-black">TÜRKİYE FUTBOL FEDERASYONU</h2>
                                 <h3 className="font-bold text-lg md:text-xl mt-1 text-black">SAHA KOMİSERİ RAPORU</h3>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-0 border border-black mb-6 text-black">
+                            <div className="grid grid-cols-2 gap-0 border border-black mb-5 text-black tablo-satir-koru">
                                 <div className="border-r border-black p-2 flex flex-col justify-center border-b border-dashed"><div className="flex items-center gap-2"><span className="text-[10px] font-bold">MÜSABAKANIN YAPILDIĞI YER:</span> <span className="font-black text-xl tracking-wider">{turkceBuyukHarf(aktifSehir)}</span></div></div>
                                 <div className="p-2 border-b border-dashed border-black"><div className="flex justify-between items-center"><span className="text-[10px] font-bold">MÜSABAKA NO:</span> <span className="font-bold text-sm text-black">{formatMacKodu(mac?.mac_kodu)}</span></div></div>
                                 <div className="p-2 border-r border-b border-dashed border-black bg-slate-100/50 text-center font-bold text-xs">KARŞILAŞAN KULÜPLER</div>
                                 <div className="p-2 border-b border-dashed border-black"><div className="flex justify-between items-center"><span className="text-[10px] font-bold">STAD ADI:</span> <span className="font-bold text-xs text-right truncate w-3/4 text-black">{turkceBuyukHarf(mac?.saha || '-')}</span></div></div>
                                 <div className="grid grid-cols-4 border-b border-dashed border-black border-r border-l-0">
                                     <div className="col-span-3 p-2 flex flex-col justify-center border-r border-dashed border-black"><div className="flex gap-2"><span className="text-[10px] font-bold w-12">EV SAHİBİ:</span> <span className="font-bold text-xs truncate text-black">{turkceBuyukHarf(mac?.ev_sahibi || '-')}</span></div></div>
-                                    <div className="col-span-1 p-2 flex flex-col items-center justify-center bg-slate-100/30 border-r-0"><span className="text-[10px] font-bold mb-1">SKOR</span><span className="font-black text-lg text-black">{prefix === 'aktif' ? (evSkor || '-') : (mac?.ev_sahibi_skor !== null ? mac?.ev_sahibi_skor : '-')}</span></div>
+                                    <div className="col-span-1 p-2 flex flex-col items-center justify-center bg-slate-100/30 border-r-0"><span className="text-[10px] font-bold mb-1">SKOR</span><span className="font-black text-lg text-black">{gosterilecekEvSkor}</span></div>
                                 </div>
                                 <div className="p-2 border-b border-dashed border-black flex justify-between items-center"><span className="text-[10px] font-bold w-12">KATEGORİ:</span> <span className="font-bold text-[10px] text-right truncate w-2/3 text-black">{turkceBuyukHarf(mac?.kategori_adi || '-')}</span></div>
                                 <div className="grid grid-cols-4 border-b border-black border-r border-l-0">
                                     <div className="col-span-3 p-2 flex flex-col justify-center border-r border-dashed border-black"><div className="flex gap-2"><span className="text-[10px] font-bold w-12">MİSAFİR:</span> <span className="font-bold text-xs truncate text-black">{turkceBuyukHarf(mac?.misafir_takim || '-')}</span></div></div>
-                                    <div className="col-span-1 p-2 flex flex-col items-center justify-center bg-slate-100/30 border-r-0"><span className="font-black text-lg text-black">{prefix === 'aktif' ? (misafirSkor || '-') : (mac?.misafir_skor !== null ? mac?.misafir_skor : '-')}</span></div>
+                                    <div className="col-span-1 p-2 flex flex-col items-center justify-center bg-slate-100/30 border-r-0"><span className="font-black text-lg text-black">{gosterilecekMisSkor}</span></div>
                                 </div>
                                 <div className="flex flex-col border-b border-black">
                                     <div className="p-2 flex justify-between items-center border-b border-dashed border-black"><span className="text-[10px] font-bold">TARİH:</span> <span className="font-bold text-xs text-black">{guvenliTarih(mac?.tarih)}</span></div>
@@ -3294,46 +3286,41 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-0 border border-black mb-6 text-black">
+                            <div className="grid grid-cols-2 gap-0 border border-black mb-5 text-black tablo-satir-koru">
                                 <div className="bg-slate-100/50 p-1.5 border-r border-b border-dashed border-black text-center text-[11px] font-bold">{hakemBaslik}</div>
                                 <div className="bg-slate-100/50 p-1.5 border-b border-dashed border-black text-center text-[11px] font-bold">MÜSABAKADA GÖREVLİ PERSONELLER</div>
                                 <div className="border-r border-black flex flex-col">
-                                    <div className="border-r border-black flex flex-col">
-                                        <div className="flex border-b border-dashed border-black p-1.5 items-center justify-between">
-                                            <span className="text-[10px] font-bold w-20">HAKEM</span>
-                                            {renderKaranlikHakemSecici('hakem', 'hakem', safeRaporDetay?.hakem)}
-                                        </div>
-
-                                        {hakemModu !== 'tek_hakem' && (
-                                            <>
-                                                <div className="flex border-b border-dashed border-black p-1.5 items-center justify-between"><span className="text-[10px] font-bold w-20">1.YRD.HAKEM</span> {renderKaranlikHakemSecici('hakem', 'y_hakem_1', safeRaporDetay?.y_hakem_1)}</div>
-                                                <div className="flex border-b border-dashed border-black p-1.5 items-center justify-between"><span className="text-[10px] font-bold w-20">2.YRD.HAKEM</span> {renderKaranlikHakemSecici('hakem', 'y_hakem_2', safeRaporDetay?.y_hakem_2)}</div>
-                                            </>
-                                        )}
-
-                                        {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') && (
-                                            <div className="flex p-1.5 items-center justify-between border-b border-dashed border-black"><span className="text-[10px] font-bold w-20">4.HAKEM</span> {renderKaranlikHakemSecici('hakem', 'hakem_4', safeRaporDetay?.hakem_4)}</div>
-                                        )}
-
-                                        {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu' || hakemModu === 'uc_ve_gozlemci') && (
-                                            <div className="flex p-1.5 items-center justify-between"><span className="text-[10px] font-bold w-20">GÖZLEMCİ</span> {renderKaranlikHakemSecici('gozlemci', 'gozlemci', safeRaporDetay?.gozlemci)}</div>
-                                        )}
+                                    <div className="flex border-b border-dashed border-black p-1.5 items-center justify-between">
+                                        <span className="text-[10px] font-bold w-24 shrink-0">HAKEM</span>
+                                        {renderResmiGorevliIsmi(safeRaporDetay?.hakem)}
                                     </div>
-
+                                    {hakemModu !== 'tek_hakem' && (
+                                        <>
+                                            <div className="flex border-b border-dashed border-black p-1.5 items-center justify-between"><span className="text-[10px] font-bold w-24 shrink-0">1.YRD.HAKEM</span> {renderResmiGorevliIsmi(safeRaporDetay?.y_hakem_1)}</div>
+                                            <div className="flex border-b border-dashed border-black p-1.5 items-center justify-between"><span className="text-[10px] font-bold w-24 shrink-0">2.YRD.HAKEM</span> {renderResmiGorevliIsmi(safeRaporDetay?.y_hakem_2)}</div>
+                                        </>
+                                    )}
+                                    {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') && (
+                                        <div className="flex p-1.5 items-center justify-between border-b border-dashed border-black"><span className="text-[10px] font-bold w-24 shrink-0">4.HAKEM</span> {renderResmiGorevliIsmi(safeRaporDetay?.hakem_4)}</div>
+                                    )}
+                                    {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu' || hakemModu === 'uc_ve_gozlemci') && (
+                                        <div className="flex p-1.5 items-center justify-between"><span className="text-[10px] font-bold w-24 shrink-0">GÖZLEMCİ</span> {renderResmiGorevliIsmi(safeRaporDetay?.gozlemci)}</div>
+                                    )}
                                 </div>
                                 <div className="flex flex-col">
-                                    <div className="flex border-b border-dashed border-black p-1.5 items-center justify-between h-1/2">
-                                        <span className="text-[10px] font-bold w-24">SAĞLIK MEMURU</span>
-                                        {prefix === 'aktif' ? (<select value={safeRaporDetay?.saglik || ''} onChange={(e: any) => raporDetayGuncelle('saglik', e.target.value)} className="w-full text-xs outline-none bg-slate-100 py-1 font-black text-slate-800 ml-2 cursor-pointer text-center rounded border border-slate-300"><option value="">-- SEÇ --</option><option value="var">VAR</option><option value="yok">YOK</option></select>) : (<span className="w-full text-xs font-black ml-2 text-center inline-block">{safeRaporDetay?.saglik === 'var' || safeRaporDetay?.saglik_adi === 'VAR' ? 'VAR' : (safeRaporDetay?.saglik === 'yok' || safeRaporDetay?.saglik_adi === 'YOK' ? 'YOK' : '')}</span>)}
+                                    <div className="flex border-b border-dashed border-black p-2 items-center justify-between flex-1">
+                                        <span className="text-[10px] font-bold w-28">SAĞLIK MEMURU</span>
+                                        <span className="text-xs font-black text-center flex-1">{saglikMetni}{safeRaporDetay?.saglik === 'var' && safeRaporDetay?.saglik_adi ? ` (${safeRaporDetay.saglik_adi})` : ''}</span>
                                     </div>
-                                    <div className="flex p-1.5 items-center justify-between h-1/2">
-                                        <span className="text-[10px] font-bold w-24">GÜVENLİK</span>
-                                        {prefix === 'aktif' ? (<select value={safeRaporDetay?.guvenlik || ''} onChange={(e: any) => raporDetayGuncelle('guvenlik', e.target.value)} className="w-full text-xs outline-none bg-slate-100 py-1 font-black text-slate-800 ml-2 cursor-pointer text-center rounded border border-slate-300"><option value="">-- SEÇ --</option><option value="var">VAR</option><option value="yok">YOK</option></select>) : (<span className="w-full text-xs font-black ml-2 text-center inline-block">{safeRaporDetay?.guvenlik === 'var' || safeRaporDetay?.guvenlik_amiri === 'VAR' ? 'VAR' : (safeRaporDetay?.guvenlik === 'yok' || safeRaporDetay?.guvenlik_amiri === 'YOK' ? 'YOK' : '')}</span>)}
+                                    <div className="flex p-2 items-center justify-between flex-1">
+                                        <span className="text-[10px] font-bold w-28">GÜVENLİK</span>
+                                        <span className="text-xs font-black text-center flex-1">{guvenlikMetni}{safeRaporDetay?.guvenlik === 'var' && safeRaporDetay?.guvenlik_amiri ? ` (${safeRaporDetay.guvenlik_amiri})` : ''}</span>
                                     </div>
                                 </div>
                             </div>
-                            <h3 className="text-center font-black tracking-widest text-sm mb-2 border-b-2 border-black w-32 mx-auto pb-1 text-black">İ H R A Ç L A R</h3>
-                            <div className="border border-black mb-6 text-black">
+
+                            <h3 className="text-center font-black tracking-widest text-sm mb-2 border-b-2 border-black w-32 mx-auto pb-1 text-black tablo-satir-koru">İ H R A Ç L A R</h3>
+                            <div className="border border-black mb-5 text-black tablo-satir-koru">
                                 <div className="grid grid-cols-2 text-center text-xs font-bold border-b border-black">
                                     <div className="p-1.5 border-r border-black bg-slate-100/50">EV SAHİBİ KULÜP</div><div className="p-1.5 bg-slate-100/50">MİSAFİR KULÜP</div>
                                 </div>
@@ -3342,31 +3329,29 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                     <div className="grid grid-cols-12"><div className="col-span-2 p-1 border-r border-dashed border-black">FORMA NO</div><div className="col-span-7 p-1 border-r border-dashed border-black">ADI SOYADI</div><div className="col-span-3 p-1">LİSANS NO</div></div>
                                 </div>
                                 {Array.from({ length: maxSatir }).map((_, idx: number) => (
-                                    <div key={`ihrac-${idx}`} className="grid grid-cols-2 text-center text-[11px] border-b border-dashed border-black last:border-b-0 group relative">
-                                        <div className="grid grid-cols-12 border-r border-black relative">
-                                            <div className="col-span-2 p-1 border-r border-dashed border-black">{prefix === 'aktif' ? <input type="text" value={ihracEvListesi[idx]?.forma || ''} onChange={(e: any) => ihracGuncelle('ev', idx, 'forma', turkceBuyukHarf(e.target.value))} className="w-full text-center outline-none bg-slate-50 border border-slate-200 py-1 font-bold text-slate-800 rounded-sm" placeholder="-" /> : <span className="w-full text-center font-bold text-slate-800 block">{ihracEvListesi[idx]?.forma || ''}</span>}</div>
-                                            <div className="col-span-7 p-1 border-r border-dashed border-black">{prefix === 'aktif' ? <input type="text" value={ihracEvListesi[idx]?.isim || ''} onChange={(e: any) => ihracGuncelle('ev', idx, 'isim', turkceBuyukHarf(e.target.value))} className="w-full text-left outline-none bg-slate-50 border border-slate-200 px-1 font-bold text-slate-800 rounded-sm" placeholder="" /> : <span className="w-full text-left font-bold text-slate-800 px-1 block">{ihracEvListesi[idx]?.isim || ''}</span>}</div>
-                                            <div className="col-span-3 p-1">{prefix === 'aktif' ? <input type="text" value={ihracEvListesi[idx]?.lisans || ''} onChange={(e: any) => ihracGuncelle('ev', idx, 'lisans', turkceBuyukHarf(e.target.value))} className="w-full text-center outline-none bg-slate-50 border border-slate-200 py-1 font-bold text-slate-800 rounded-sm" placeholder="" /> : <span className="w-full text-center font-bold text-slate-800 block">{ihracEvListesi[idx]?.lisans || ''}</span>}</div>
+                                    <div key={`ihrac-${idx}`} className="grid grid-cols-2 text-center text-[11px] border-b border-dashed border-black last:border-b-0 min-h-[26px]">
+                                        <div className="grid grid-cols-12 border-r border-black">
+                                            <div className="col-span-2 p-1 border-r border-dashed border-black font-bold">{ihracEvListesi[idx]?.forma || ''}</div>
+                                            <div className="col-span-7 p-1 border-r border-dashed border-black font-bold text-left px-2">{ihracEvListesi[idx]?.isim || ''}</div>
+                                            <div className="col-span-3 p-1 font-bold">{ihracEvListesi[idx]?.lisans || ''}</div>
                                         </div>
-                                        <div className="grid grid-cols-12 relative">
-                                            <div className="col-span-2 p-1 border-r border-dashed border-black">{prefix === 'aktif' ? <input type="text" value={ihracMisListesi[idx]?.forma || ''} onChange={(e: any) => ihracGuncelle('mis', idx, 'forma', turkceBuyukHarf(e.target.value))} className="w-full text-center outline-none bg-slate-50 border border-slate-200 py-1 font-bold text-slate-800 rounded-sm" placeholder="-" /> : <span className="w-full text-center font-bold text-slate-800 block">{ihracMisListesi[idx]?.forma || ''}</span>}</div>
-                                            <div className="col-span-7 p-1 border-r border-dashed border-black">{prefix === 'aktif' ? <input type="text" value={ihracMisListesi[idx]?.isim || ''} onChange={(e: any) => ihracGuncelle('mis', idx, 'isim', turkceBuyukHarf(e.target.value))} className="w-full text-left outline-none bg-slate-50 border border-slate-200 px-1 font-bold text-slate-800 rounded-sm" placeholder="" /> : <span className="w-full text-left font-bold text-slate-800 px-1 block">{ihracMisListesi[idx]?.isim || ''}</span>}</div>
-                                            <div className="col-span-3 p-1">{prefix === 'aktif' ? <input type="text" value={ihracMisListesi[idx]?.lisans || ''} onChange={(e: any) => ihracGuncelle('mis', idx, 'lisans', turkceBuyukHarf(e.target.value))} className="w-full text-center outline-none bg-slate-50 border border-slate-200 py-1 font-bold text-slate-800 rounded-sm" placeholder="" /> : <span className="w-full text-center font-bold text-slate-800 block">{ihracMisListesi[idx]?.lisans || ''}</span>}</div>
+                                        <div className="grid grid-cols-12">
+                                            <div className="col-span-2 p-1 border-r border-dashed border-black font-bold">{ihracMisListesi[idx]?.forma || ''}</div>
+                                            <div className="col-span-7 p-1 border-r border-dashed border-black font-bold text-left px-2">{ihracMisListesi[idx]?.isim || ''}</div>
+                                            <div className="col-span-3 p-1 font-bold">{ihracMisListesi[idx]?.lisans || ''}</div>
                                         </div>
                                     </div>
                                 ))}
-                                {prefix === 'aktif' && (
-                                    <div className="grid grid-cols-2 text-center border-t border-black bg-slate-50 tff-no-print" data-html2canvas-ignore>
-                                        <button onClick={() => ihracSatirEkle('ev')} className="p-1.5 border-r border-black text-blue-600 font-bold text-xs hover:bg-blue-100">+ Ev Sahibi İhraç Ekle</button>
-                                        <button onClick={() => ihracSatirEkle('mis')} className="p-1.5 text-blue-600 font-bold text-xs hover:bg-blue-100">+ Misafir İhraç Ekle</button>
-                                    </div>
-                                )}
                             </div>
-                            <div className="mb-8 text-black">
+
+                            <div className="mb-6 text-black block">
                                 <h3 className="font-bold text-xs text-center border-b border-black pb-1 mb-2 tracking-wide">SEYİRCİ TAŞKINLIKLARI, YÖNETİCİ VE FUTBOLCULARIN HAREKET VE TUTUMLARI</h3>
-                                {prefix === 'aktif' ? (<textarea value={safeRaporDetay?.tff_not || ''} onChange={(e: any) => raporDetayGuncelle('tff_not', e.target.value)} className="w-full outline-none bg-slate-50 font-serif text-sm leading-relaxed resize-none overflow-hidden min-h-[150px] border border-slate-300 p-3 shadow-inner rounded-md" placeholder="Olayların detaylarını, varsa zamanı ve numaralarıyla birlikte yazınız..."></textarea>) : (<div className="w-full font-serif text-sm leading-relaxed min-h-[150px] border border-dashed border-slate-300 p-3 rounded-md whitespace-pre-wrap">{safeRaporDetay?.tff_not || mac.rapor_notu || ''}</div>)}
+                                <div className="olay-metni-alani w-full font-serif text-[13px] leading-relaxed min-h-[180px] border border-slate-400 p-3.5 rounded-md whitespace-pre-wrap break-words text-black">
+                                    {birlesikOlayMetni.trim() !== '' ? birlesikOlayMetni : 'Müsabaka olaysız tamamlanmıştır.'}
+                                </div>
                             </div>
-                            <div className="flex justify-between items-end px-4 mt-8 pt-4 text-black">
+
+                            <div className="flex justify-between items-end px-4 mt-8 pt-4 text-black imza-blogu">
                                 <div className="text-xs font-bold">Rapor düzenlenme tarihi: <span className="ml-2 border-b border-dotted border-black px-2 pb-0.5">{raporTarihi}</span></div>
                                 <div className="text-center"><div className="font-serif text-2xl text-slate-800 -mb-2 italic opacity-80" style={{ fontFamily: "'Brush Script MT', cursive" }}>{komiserIlkIsim}</div><div className="font-bold text-sm border-b border-black px-4 pb-1">{komiserTamIsim}</div><div className="text-[10px] text-slate-500">GSM Telefon No: {komiserTelefon}</div><div className="text-[10px] font-bold mt-1">SAHA KOMİSERİ</div></div>
                             </div>
@@ -3374,51 +3359,47 @@ const [kucukHeader, setKucukHeader] = useState(false);
                     )}
 
                     {raporTuru === 'gelisim' && (
-                        <div className="border-[3px] border-double border-slate-600 p-4 bg-white text-black font-sans bolunmez">
+                        <div className="border-[3px] border-double border-slate-700 p-5 bg-white text-black font-sans block">
                             <RenderA4Header />
                             <RenderA4MatchInfo />
 
                             <h3 className="font-bold text-sm mb-1">GÖREVLİLER</h3>
-                            <div className="border border-black text-xs font-bold mb-6">
+                            <div className="border border-black text-xs font-bold mb-5 tablo-satir-koru">
                                 <div className="flex border-b border-black bg-slate-100"><div className="w-1/3 border-r border-black p-1.5">GÖREVİ</div><div className="w-2/3 p-1.5">ADI SOYADI</div></div>
-                                <div className="flex border-b border-black"><div className="w-1/3 border-r border-black p-1.5">HAKEM</div><div className="w-2/3 p-1 flex items-center">{renderKaranlikHakemSecici('hakem', 'hakem', safeRaporDetay?.hakem)}</div></div>
-
+                                <div className="flex border-b border-black"><div className="w-1/3 border-r border-black p-1.5">HAKEM</div><div className="w-2/3 p-1.5 flex items-center">{renderResmiGorevliIsmi(safeRaporDetay?.hakem)}</div></div>
                                 {hakemModu !== 'tek_hakem' && (
                                     <>
-                                        <div className="flex border-b border-black"><div className="w-1/3 border-r border-black p-1.5">YARDIMCI HAKEM 1</div><div className="w-2/3 p-1 flex items-center">{renderKaranlikHakemSecici('hakem', 'y_hakem_1', safeRaporDetay?.y_hakem_1)}</div></div>
-                                        <div className="flex border-b border-black"><div className="w-1/3 border-r border-black p-1.5">YARDIMCI HAKEM 2</div><div className="w-2/3 p-1 flex items-center">{renderKaranlikHakemSecici('hakem', 'y_hakem_2', safeRaporDetay?.y_hakem_2)}</div></div>
+                                        <div className="flex border-b border-black"><div className="w-1/3 border-r border-black p-1.5">YARDIMCI HAKEM 1</div><div className="w-2/3 p-1.5 flex items-center">{renderResmiGorevliIsmi(safeRaporDetay?.y_hakem_1)}</div></div>
+                                        <div className="flex border-b border-black"><div className="w-1/3 border-r border-black p-1.5">YARDIMCI HAKEM 2</div><div className="w-2/3 p-1.5 flex items-center">{renderResmiGorevliIsmi(safeRaporDetay?.y_hakem_2)}</div></div>
                                     </>
                                 )}
-
                                 {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') && (
-                                    <div className="flex border-b border-black"><div className="w-1/3 border-r border-black p-1.5">4.HAKEM</div><div className="w-2/3 p-1 flex items-center">{renderKaranlikHakemSecici('hakem', 'hakem_4', safeRaporDetay?.hakem_4)}</div></div>
+                                    <div className="flex border-b border-black"><div className="w-1/3 border-r border-black p-1.5">4.HAKEM</div><div className="w-2/3 p-1.5 flex items-center">{renderResmiGorevliIsmi(safeRaporDetay?.hakem_4)}</div></div>
                                 )}
-
                                 {(hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu' || hakemModu === 'uc_ve_gozlemci') && (
-                                    <div className="flex"><div className="w-1/3 border-r border-black p-1.5">GÖZLEMCİ</div><div className="w-2/3 p-1 flex items-center">{renderKaranlikHakemSecici('gozlemci', 'gozlemci', safeRaporDetay?.gozlemci)}</div></div>
+                                    <div className="flex"><div className="w-1/3 border-r border-black p-1.5">GÖZLEMCİ</div><div className="w-2/3 p-1.5 flex items-center">{renderResmiGorevliIsmi(safeRaporDetay?.gozlemci)}</div></div>
                                 )}
                             </div>
 
-                            <div className="border border-black text-xs font-bold mb-6 w-2/3">
+                            <div className="border border-black text-xs font-bold mb-5 w-2/3 tablo-satir-koru">
                                 <div className="flex border-b border-black">
-                                    <div className="w-1/2 border-r border-black p-1.5 bg-slate-50">GÜVENLİK GÖREVLİSİ (VAR MI?)</div>
-                                    <div className="w-1/2 flex items-center justify-center p-1 gap-4">{prefix === 'aktif' ? (<select value={safeRaporDetay?.guvenlik || ''} onChange={(e: any) => raporDetayGuncelle('guvenlik', e.target.value)} className="w-full text-xs outline-none bg-slate-100 py-1 font-black text-slate-800 cursor-pointer text-center rounded border border-slate-200"><option value="">-- SEÇ --</option><option value="var">VAR</option><option value="yok">YOK</option></select>) : (<span className="w-full text-xs font-black text-center inline-block">{safeRaporDetay?.guvenlik === 'var' ? 'VAR' : (safeRaporDetay?.guvenlik === 'yok' ? 'YOK' : '')}</span>)}</div>
+                                    <div className="w-1/2 border-r border-black p-1.5 bg-slate-50">GÜVENLİK GÖREVLİSİ</div>
+                                    <div className="w-1/2 p-1.5 text-center font-black">{guvenlikMetni}</div>
                                 </div>
                                 {safeRaporDetay?.guvenlik === 'var' && (
                                     <>
-                                        <div className="flex border-b border-black bg-slate-50/50"><div className="w-1/2 border-r border-black p-1.5 text-[10px] text-slate-700">↳ GÜVENLİK AMİRİ ADI SOYADI</div><div className="w-1/2 p-1.5">{prefix === 'aktif' ? <input type="text" value={safeRaporDetay?.guvenlik_amiri || ''} onChange={(e: any) => raporDetayGuncelle('guvenlik_amiri', turkceBuyukHarf(e.target.value))} className="w-full outline-none bg-white border border-slate-300 px-2 py-1 rounded font-black placeholder:text-slate-300 placeholder:font-normal" placeholder="Ad Soyad yazınız..." /> : <span className="w-full text-xs font-black text-left inline-block">{temizHakem(safeRaporDetay?.guvenlik_amiri)}</span>}</div></div>
-                                        <div className="flex border-b border-black bg-slate-50/50"><div className="w-1/2 border-r border-black p-1.5 text-[10px] text-slate-700">↳ GÜVENLİK AMİRİ TELEFON</div><div className="w-1/2 p-1.5">{prefix === 'aktif' ? <input type="text" value={safeRaporDetay?.guvenlik_telefon || ''} onChange={(e: any) => raporDetayGuncelle('guvenlik_telefon', e.target.value)} className="w-full outline-none bg-white border border-slate-300 px-2 py-1 rounded font-black placeholder:text-slate-300 placeholder:font-normal" placeholder="Telefon numarası..." /> : <span className="w-full text-xs font-black text-left inline-block">{temizHakem(safeRaporDetay?.guvenlik_telefon)}</span>}</div></div>
+                                        <div className="flex border-b border-black bg-slate-50/50"><div className="w-1/2 border-r border-black p-1.5 text-[10px] text-slate-700">↳ GÜVENLİK AMİRİ ADI SOYADI</div><div className="w-1/2 p-1.5 font-black">{temizHakem(safeRaporDetay?.guvenlik_amiri)}</div></div>
+                                        <div className="flex border-b border-black bg-slate-50/50"><div className="w-1/2 border-r border-black p-1.5 text-[10px] text-slate-700">↳ GÜVENLİK AMİRİ TELEFON</div><div className="w-1/2 p-1.5 font-black">{temizHakem(safeRaporDetay?.guvenlik_telefon)}</div></div>
                                     </>
                                 )}
-
                                 <div className="flex border-b border-black">
-                                    <div className="w-1/2 border-r border-black p-1.5 bg-slate-50">SAĞLIK MEMURU (VAR MI?)</div>
-                                    <div className="w-1/2 flex items-center justify-center p-1 gap-4">{prefix === 'aktif' ? (<select value={safeRaporDetay?.saglik || ''} onChange={(e: any) => raporDetayGuncelle('saglik', e.target.value)} className="w-full text-xs outline-none bg-slate-100 py-1 font-black text-slate-800 cursor-pointer text-center rounded border border-slate-300"><option value="">-- SEÇ --</option><option value="var">VAR</option><option value="yok">YOK</option></select>) : (<span className="w-full text-xs font-black text-center inline-block">{safeRaporDetay?.saglik === 'var' ? 'VAR' : (safeRaporDetay?.saglik === 'yok' ? 'YOK' : '')}</span>)}</div>
+                                    <div className="w-1/2 border-r border-black p-1.5 bg-slate-50">SAĞLIK MEMURU</div>
+                                    <div className="w-1/2 p-1.5 text-center font-black">{saglikMetni}</div>
                                 </div>
                                 {safeRaporDetay?.saglik === 'var' && (
                                     <>
-                                        <div className="flex border-b border-black bg-slate-50/50"><div className="w-1/2 border-r border-black p-1.5 text-[10px] text-slate-700">↳ SAĞLIK MEMURU ADI SOYADI</div><div className="w-1/2 p-1.5">{prefix === 'aktif' ? <input type="text" value={safeRaporDetay?.saglik_adi || ''} onChange={(e: any) => raporDetayGuncelle('saglik_adi', turkceBuyukHarf(e.target.value))} className="w-full outline-none bg-white border border-slate-300 px-2 py-1 rounded font-black placeholder:text-slate-300 placeholder:font-normal" placeholder="Ad Soyad yazınız..." /> : <span className="w-full text-xs font-black text-left inline-block">{temizHakem(safeRaporDetay?.saglik_adi)}</span>}</div></div>
-                                        <div className="flex bg-slate-50/50"><div className="w-1/2 border-r border-black p-1.5 text-[10px] text-slate-700">↳ SAĞLIK MEMURU TELEFON</div><div className="w-1/2 p-1.5">{prefix === 'aktif' ? <input type="text" value={safeRaporDetay?.saglik_telefon || ''} onChange={(e: any) => raporDetayGuncelle('saglik_telefon', e.target.value)} className="w-full outline-none bg-white border border-slate-300 px-2 py-1 rounded font-black placeholder:text-slate-300 placeholder:font-normal" placeholder="Telefon numarası..." /> : <span className="w-full text-xs font-black text-left inline-block">{temizHakem(safeRaporDetay?.saglik_telefon)}</span>}</div></div>
+                                        <div className="flex border-b border-black bg-slate-50/50"><div className="w-1/2 border-r border-black p-1.5 text-[10px] text-slate-700">↳ SAĞLIK MEMURU ADI SOYADI</div><div className="w-1/2 p-1.5 font-black">{temizHakem(safeRaporDetay?.saglik_adi)}</div></div>
+                                        <div className="flex bg-slate-50/50"><div className="w-1/2 border-r border-black p-1.5 text-[10px] text-slate-700">↳ SAĞLIK MEMURU TELEFON</div><div className="w-1/2 p-1.5 font-black">{temizHakem(safeRaporDetay?.saglik_telefon)}</div></div>
                                     </>
                                 )}
                             </div>
@@ -3426,138 +3407,119 @@ const [kucukHeader, setKucukHeader] = useState(false);
                             <div className="bg-slate-100 p-2 font-black text-sm mb-2">I) ORGANİZASYON :</div>
                             <div className="mb-4 text-xs font-medium space-y-1">
                                 <p className="mb-2">(a) Saha Komiserinin oyun alanına gidişi ve oyun alanını kontrolü</p>
-                                {gelisimOrganizasyon.map((soru: any) => renderGelisimCheckbox(soru.text, safeRaporDetay?.gelisim_sorular?.[soru.id], (val: any) => gelisimGuncelle(soru.id, val), soru.id, prefix === 'aktif'))}
+                                {gelisimOrganizasyon.map((soru: any) => renderGelisimCheckbox(soru.text, safeRaporDetay?.gelisim_sorular?.[soru.id], () => {}, soru.id, false))}
                                 <p className="mt-4 mb-1">(b) Müsabaka sonu değerlendirmesi</p>
-                                {prefix === 'aktif' ? <textarea value={safeRaporDetay?.gelisim_sorular?.degerlendirme || ''} onChange={(e: any) => gelisimGuncelle('degerlendirme', e.target.value)} className="w-full border border-slate-300 bg-white p-2 outline-none resize-none h-10 rounded"></textarea> : <div className="w-full border-b border-dashed border-black min-h-[40px]">{safeRaporDetay?.gelisim_sorular?.degerlendirme || ''}</div>}
+                                <div className="olay-metni-alani w-full border-b border-dashed border-black min-h-[32px] py-1">{safeRaporDetay?.gelisim_sorular?.degerlendirme || ''}</div>
                             </div>
 
                             <div className="bg-slate-100 p-2 font-black text-sm mb-2">II) TEKNİK HUSUSLAR :</div>
                             <div className="mb-4 text-xs font-medium space-y-1">
-                                <p className="mb-2">a) Aşağıdaki tesis / malzemeler standarlara uygun mudur? (dk. - 60'da kontrol edilecektir )</p>
-                                {gelisimTeknik.map((soru: any) => renderGelisimCheckbox(soru.text, safeRaporDetay?.gelisim_sorular?.[soru.id], (val: any) => gelisimGuncelle(soru.id, val), soru.id, prefix === 'aktif'))}
+                                <p className="mb-2">a) Aşağıdaki tesis / malzemeler standartlara uygun mudur? (dk. -60&apos;da kontrol edilecektir)</p>
+                                {gelisimTeknik.map((soru: any) => renderGelisimCheckbox(soru.text, safeRaporDetay?.gelisim_sorular?.[soru.id], () => {}, soru.id, false))}
                                 <div className="mt-4 space-y-2">
-                                    {renderGelisimCheckbox("b) Her iki kulüp Müsabaka isim listelerinin, kulüp lisansları ile akreditasyon listelerinin kontrolleri yapılarak hakemlere teslimi denetlendi mi?", safeRaporDetay?.gelisim_sorular?.isim_listeleri, (val: any) => gelisimGuncelle('isim_listeleri', val), 'isim_listeleri', prefix === 'aktif')}
-                                    {renderGelisimCheckbox("c) Takımlar koyu ve açık renk forma setlerini getirdi mi?", safeRaporDetay?.gelisim_sorular?.forma_setleri, (val: any) => gelisimGuncelle('forma_setleri', val), 'forma_setleri', prefix === 'aktif')}
-                                    {renderGelisimCheckbox("d) Stadyum WC'leri hijyenik mi? Temizliği yapılmış mı?", safeRaporDetay?.gelisim_sorular?.wc_hijyen, (val: any) => gelisimGuncelle('wc_hijyen', val), 'wc_hijyen', prefix === 'aktif')}
+                                    {renderGelisimCheckbox("b) Her iki kulüp Müsabaka isim listelerinin, kulüp lisansları ile akreditasyon listelerinin kontrolleri yapılarak hakemlere teslimi denetlendi mi?", safeRaporDetay?.gelisim_sorular?.isim_listeleri, () => {}, 'isim_listeleri', false)}
+                                    {renderGelisimCheckbox("c) Takımlar koyu ve açık renk forma setlerini getirdi mi?", safeRaporDetay?.gelisim_sorular?.forma_setleri, () => {}, 'forma_setleri', false)}
+                                    {renderGelisimCheckbox("d) Stadyum WC'leri hijyenik mi? Temizliği yapılmış mı?", safeRaporDetay?.gelisim_sorular?.wc_hijyen, () => {}, 'wc_hijyen', false)}
                                 </div>
                             </div>
 
                             <div className="bg-slate-100 p-2 font-black text-sm mb-2">III) GÜVENLİK KONULARI :</div>
                             <div className="mb-4 text-xs font-medium space-y-2">
-                                <div className="flex flex-col border-b border-dashed border-slate-300 pb-2"><span>a) Misafir takım geliş ve gidişleri nasıl sağlandı ?</span>{prefix === 'aktif' ? <input type="text" value={safeRaporDetay?.gelisim_sorular?.misafir_gelis_gidis || ''} onChange={(e: any) => gelisimGuncelle('misafir_gelis_gidis', e.target.value)} className="w-full outline-none bg-white border border-slate-300 mt-1 p-1" /> : <span className="w-full border-b border-dotted border-black mt-1 block">{safeRaporDetay?.gelisim_sorular?.misafir_gelis_gidis || ''}</span>}</div>
-                                {renderGelisimCheckbox("b) Her iki takım yöneticilerine soyunma odalarına ve koridorlara girebilecek kişiler konusundaki kısıtlamaları ve akreditasyon kartı mecburiyeti hatırlatıldı mı ?", safeRaporDetay?.gelisim_sorular?.soyunma_odasi_kisitlama, (val: any) => gelisimGuncelle('soyunma_odasi_kisitlama', val), 'soyunma_odasi_kisitlama', prefix === 'aktif')}
-                                {renderGelisimCheckbox("c) Misafir takım yöneticileri için tribünde uygun yer ayrıldı mı ?", safeRaporDetay?.gelisim_sorular?.misafir_tribun_yer, (val: any) => gelisimGuncelle('misafir_tribun_yer', val), 'misafir_tribun_yer', prefix === 'aktif')}
-                                <div className="flex items-center gap-2 border-b border-dashed border-slate-300 py-2"><span>d) Müsabakada görevli Resmi Güvenlik sayısı :</span>{prefix === 'aktif' ? <input type="number" value={safeRaporDetay?.gelisim_sorular?.guvenlik_sayisi || ''} onChange={(e: any) => gelisimGuncelle('guvenlik_sayisi', e.target.value)} className="w-16 border border-slate-300 bg-white text-center outline-none p-1" /> : <span className="font-bold border-b border-black w-16 text-center inline-block">{safeRaporDetay?.gelisim_sorular?.guvenlik_sayisi || '-'}</span>}<span>Kişi</span></div>
+                                <div className="flex flex-col border-b border-dashed border-slate-300 pb-2"><span>a) Misafir takım geliş ve gidişleri nasıl sağlandı ?</span><span className="w-full border-b border-dotted border-black mt-1 block py-0.5">{safeRaporDetay?.gelisim_sorular?.misafir_gelis_gidis || ''}</span></div>
+                                {renderGelisimCheckbox("b) Her iki takım yöneticilerine soyunma odalarına ve koridorlara girebilecek kişiler konusundaki kısıtlamaları ve akreditasyon kartı mecburiyeti hatırlatıldı mı ?", safeRaporDetay?.gelisim_sorular?.soyunma_odasi_kisitlama, () => {}, 'soyunma_odasi_kisitlama', false)}
+                                {renderGelisimCheckbox("c) Misafir takım yöneticileri için tribünde uygun yer ayrıldı mı ?", safeRaporDetay?.gelisim_sorular?.misafir_tribun_yer, () => {}, 'misafir_tribun_yer', false)}
+                                <div className="flex items-center gap-2 border-b border-dashed border-slate-300 py-2"><span>d) Müsabakada görevli Resmi Güvenlik sayısı :</span><span className="font-bold border-b border-black w-16 text-center inline-block">{safeRaporDetay?.gelisim_sorular?.guvenlik_sayisi || '-'}</span><span>Kişi</span></div>
                             </div>
 
                             <div className="bg-slate-100 p-2 font-black text-sm mb-2">IV) İŞLETİMSEL EKSİKLİK :</div>
                             <div className="mb-4 text-xs font-medium space-y-1">
                                 <p>Sahadaki eksikliklerin tespit edilerek yazılması,</p>
-                                <div className="flex items-center gap-2"><span>1-</span>{prefix === 'aktif' ? <input type="text" value={safeRaporDetay?.gelisim_sorular?.isletimsel_1 || ''} onChange={(e: any) => gelisimGuncelle('isletimsel_1', e.target.value)} className="flex-1 outline-none bg-white border border-slate-300 p-1" /> : <span className="flex-1 border-b border-dotted border-black">{safeRaporDetay?.gelisim_sorular?.isletimsel_1 || ''}</span>}</div>
-                                <div className="flex items-center gap-2"><span>2-</span>{prefix === 'aktif' ? <input type="text" value={safeRaporDetay?.gelisim_sorular?.isletimsel_2 || ''} onChange={(e: any) => gelisimGuncelle('isletimsel_2', e.target.value)} className="flex-1 outline-none bg-white border border-slate-300 p-1" /> : <span className="flex-1 border-b border-dotted border-black">{safeRaporDetay?.gelisim_sorular?.isletimsel_2 || ''}</span>}</div>
-                                <div className="flex items-center gap-2"><span>3-</span>{prefix === 'aktif' ? <input type="text" value={safeRaporDetay?.gelisim_sorular?.isletimsel_3 || ''} onChange={(e: any) => gelisimGuncelle('isletimsel_3', e.target.value)} className="flex-1 outline-none bg-white border border-slate-300 p-1" /> : <span className="flex-1 border-b border-dotted border-black">{safeRaporDetay?.gelisim_sorular?.isletimsel_3 || ''}</span>}</div>
+                                <div className="flex items-center gap-2"><span>1-</span><span className="flex-1 border-b border-dotted border-black min-h-[18px]">{safeRaporDetay?.gelisim_sorular?.isletimsel_1 || ''}</span></div>
+                                <div className="flex items-center gap-2"><span>2-</span><span className="flex-1 border-b border-dotted border-black min-h-[18px]">{safeRaporDetay?.gelisim_sorular?.isletimsel_2 || ''}</span></div>
+                                <div className="flex items-center gap-2"><span>3-</span><span className="flex-1 border-b border-dotted border-black min-h-[18px]">{safeRaporDetay?.gelisim_sorular?.isletimsel_3 || ''}</span></div>
                             </div>
 
                             <div className="bg-slate-100 p-2 font-black text-sm mb-2">OLUMLU BULUNMAYAN DİĞER HUSUSLAR :</div>
-                            {prefix === 'aktif' ? <textarea value={safeRaporDetay?.gelisim_sorular?.olumsuz_diger || ''} onChange={(e: any) => gelisimGuncelle('olumsuz_diger', e.target.value)} className="w-full border border-slate-300 bg-white p-2 outline-none resize-none min-h-[50px] mb-4 text-xs"></textarea> : <div className="w-full border-b border-dashed border-black min-h-[50px] mb-4 text-xs whitespace-pre-wrap">{safeRaporDetay?.gelisim_sorular?.olumsuz_diger || ''}</div>}
+                            <div className="olay-metni-alani w-full border border-dashed border-black min-h-[50px] p-2 mb-4 text-xs whitespace-pre-wrap">{safeRaporDetay?.gelisim_sorular?.olumsuz_diger || ''}</div>
 
-                            <div className="mb-4">
+                            <div className="mb-4 block">
                                 <h3 className="font-bold text-xs uppercase mb-1">MÜSABAKA ÖNCESİ, DEVAMI VE BİTİMİNDEKİ OLAYLAR:</h3>
-                                <p className="text-[10px] mb-1">(Yönetici,Teknik Adamlar,Futbolcular,Kulüp görevlileri vb.kişilerin eylemleri ayrı ayrı detaylı bir şekilde yazılacaktır.)</p>
-                                {prefix === 'aktif' ? (<textarea value={safeRaporDetay?.tff_not || ''} onChange={(e: any) => raporDetayGuncelle('tff_not', e.target.value)} className="w-full outline-none bg-slate-50 font-serif text-sm leading-relaxed resize-none overflow-hidden min-h-[150px] border border-slate-300 p-3 shadow-inner rounded-md" placeholder="Olayların detaylarını, varsa zamanı ve numaralarıyla birlikte yazınız..."></textarea>) : (<div className="w-full font-serif text-sm leading-relaxed min-h-[150px] border border-dashed border-slate-300 p-3 rounded-md whitespace-pre-wrap">{safeRaporDetay?.tff_not || mac.rapor_notu || ''}</div>)}
+                                <p className="text-[10px] mb-1">(Yönetici, Teknik Adamlar, Futbolcular, Kulüp görevlileri vb. kişilerin eylemleri ayrı ayrı detaylı bir şekilde yazılacaktır.)</p>
+                                <div className="olay-metni-alani w-full font-serif text-[13px] leading-relaxed min-h-[160px] border border-slate-400 p-3.5 rounded-md whitespace-pre-wrap break-words">
+                                    {birlesikOlayMetni.trim() !== '' ? birlesikOlayMetni : 'Müsabaka olaysız tamamlanmıştır.'}
+                                </div>
                             </div>
 
                             <RenderA4Footer />
                         </div>
                     )}
 
-                    {/* EK RAPORLAR EKRANI */}
-              {((raporDetay && Array.isArray(raporDetay.ek_raporlar)) ? raporDetay.ek_raporlar : ekRaporlarListesi).map((ekRapor: any, index: number) => {
-                  const f1 = ekRaporFotolar[`${ekRapor.id}_1`] || ekRaporFotolar[ekRapor.id] || ekRapor.foto_url_1 || ekRapor.foto_url;
-                  const f2 = ekRaporFotolar[`${ekRapor.id}_2`] || ekRapor.foto_url_2;
-                  
-                  return (
-                  <div key={ekRapor.id} className="print-page flex flex-col relative bolunmez page-break-before-always h-[1100px]">
-                      {prefix === 'aktif' && <button onClick={() => ekRaporSil(ekRapor.id)} className="tff-no-print absolute top-2 right-2 bg-red-100 text-red-600 hover:bg-red-200 px-3 py-1 rounded text-[10px] font-bold border border-red-200 transition-colors z-10">🗑️ Bu Ek Raporu Sil</button>}
+                    {/* EK RAPORLAR */}
+                    {ekRaporlarListesi.map((ekRapor: any, index: number) => {
+                        const f1 = ekRaporFotolar[`${ekRapor.id}_1`] || ekRaporFotolar[ekRapor.id] || ekRapor.foto_url_1 || ekRapor.foto_url;
+                        const f2 = ekRaporFotolar[`${ekRapor.id}_2`] || ekRapor.foto_url_2;
 
-                      {/* 🔥 1. KÜÇÜLTÜLMÜŞ KOMPAKT BAŞLIK 🔥 */}
-                      {raporTuru === 'amator' ? (
-                          <div className="flex items-center justify-center gap-4 mb-3 border-b-[3px] border-double border-red-600 pb-2 text-center shrink-0">
-                              <img src={AMATOR_MERKEZ_LOGO} crossOrigin="anonymous" alt="TFF Merkez" className="h-10 md:h-12 w-auto drop-shadow-sm" />
-                              <div className="flex flex-col">
-                                  <h2 className="font-extrabold text-base md:text-lg uppercase tracking-widest text-black">TÜRKİYE FUTBOL FEDERASYONU</h2>
-                                  <h3 className="font-bold text-sm md:text-base uppercase text-black">SAHA KOMİSERİ EK RAPOR (EK-{index + 1})</h3>
-                              </div>
-                          </div>
-                      ) : (
-                          <div className="flex items-center justify-between mb-3 pb-2 shrink-0 border-b-2 border-slate-800">
-                              <div className="w-1/4 flex justify-start items-center"><img src={GELISIM_SOL_LOGO} crossOrigin="anonymous" alt="TFF Sol" className="h-10 md:h-12 w-auto drop-shadow-sm" /></div>
-                              <div className="text-center flex flex-col items-center justify-center w-2/4">
-                                  <h2 className="font-extrabold text-sm md:text-base uppercase tracking-widest text-black">TÜRKİYE FUTBOL FEDERASYONU</h2>
-                                  <h3 className="font-bold text-[10px] md:text-xs uppercase mt-0.5 text-black">SAHA KOMİSERİ EK RAPOR (EK-{index + 1})</h3>
-                              </div>
-                              <div className="w-1/4 flex justify-end items-center"><img src={GELISIM_SAG_LOGO} crossOrigin="anonymous" alt="TFF Sağ" className="h-10 md:h-12 w-auto drop-shadow-sm" /></div>
-                          </div>
-                      )}
+                        return (
+                            <div key={ekRapor.id} className="border-[3px] border-double border-slate-700 p-5 bg-white block relative page-break-before-always">
+                                {raporTuru === 'amator' ? (
+                                    <div className="flex items-center justify-center gap-4 mb-3 border-b-[3px] border-double border-red-600 pb-2 text-center">
+                                        <img src={AMATOR_MERKEZ_LOGO} crossOrigin="anonymous" alt="TFF Merkez" className="h-10 md:h-12 w-auto drop-shadow-sm" />
+                                        <div className="flex flex-col">
+                                            <h2 className="font-extrabold text-base md:text-lg uppercase tracking-widest text-black">TÜRKİYE FUTBOL FEDERASYONU</h2>
+                                            <h3 className="font-bold text-sm md:text-base uppercase text-black">SAHA KOMİSERİ EK RAPOR (EK-{index + 1})</h3>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center justify-between mb-3 pb-2 border-b-2 border-slate-800">
+                                        <div className="w-1/4 flex justify-start items-center"><img src={GELISIM_SOL_LOGO} crossOrigin="anonymous" alt="TFF Sol" className="h-10 md:h-12 w-auto drop-shadow-sm" /></div>
+                                        <div className="text-center flex flex-col items-center justify-center w-2/4">
+                                            <h2 className="font-extrabold text-sm md:text-base uppercase tracking-widest text-black">TÜRKİYE FUTBOL FEDERASYONU</h2>
+                                            <h3 className="font-bold text-[10px] md:text-xs uppercase mt-0.5 text-black">SAHA KOMİSERİ EK RAPOR (EK-{index + 1})</h3>
+                                        </div>
+                                        <div className="w-1/4 flex justify-end items-center"><img src={GELISIM_SAG_LOGO} crossOrigin="anonymous" alt="TFF Sağ" className="h-10 md:h-12 w-auto drop-shadow-sm" /></div>
+                                    </div>
+                                )}
 
-                      {/* 🔥 2. KÜÇÜLTÜLMÜŞ MAÇ BİLGİSİ SATIRI 🔥 */}
-                      <div className="flex flex-col md:flex-row border border-black text-[10px] md:text-xs font-bold mb-3 shrink-0 bg-slate-50">
-                          <div className="w-full md:w-1/2 md:border-r border-b md:border-b-0 border-black p-1.5 flex gap-2"><span className="text-slate-500">MÜSABAKA:</span> <span className="uppercase truncate text-black">{mac?.ev_sahibi} - {mac?.misafir_takim}</span></div>
-                          <div className="w-full md:w-1/4 md:border-r border-b md:border-b-0 border-black p-1.5 flex gap-2"><span className="text-slate-500">TARİH:</span> <span className="text-black">{guvenliTarih(mac?.tarih)}</span></div>
-                          <div className="w-full md:w-1/4 p-1.5 flex gap-2"><span className="text-slate-500">KOD:</span> <span className="text-black">{formatMacKodu(mac?.mac_kodu)}</span></div>
-                      </div>
+                                <div className="flex flex-col md:flex-row border border-black text-[10px] md:text-xs font-bold mb-3 bg-slate-50">
+                                    <div className="w-full md:w-1/2 md:border-r border-b md:border-b-0 border-black p-1.5 flex gap-2"><span className="text-slate-500">MÜSABAKA:</span> <span className="uppercase truncate text-black">{mac?.ev_sahibi} - {mac?.misafir_takim}</span></div>
+                                    <div className="w-full md:w-1/4 md:border-r border-b md:border-b-0 border-black p-1.5 flex gap-2"><span className="text-slate-500">TARİH:</span> <span className="text-black">{guvenliTarih(mac?.tarih)}</span></div>
+                                    <div className="w-full md:w-1/4 p-1.5 flex gap-2"><span className="text-slate-500">KOD:</span> <span className="text-black">{formatMacKodu(mac?.mac_kodu)}</span></div>
+                                </div>
 
-                      {/* 🔥 3. BÜYÜTÜLMÜŞ İKİLİ FOTOĞRAF ALANI 🔥 */}
-                      <div className="grid grid-cols-2 gap-3 md:gap-4 mb-3 shrink-0">
-                          <div className="border border-dashed border-black p-2 h-[350px] md:h-[450px] flex flex-col items-center justify-center relative bg-slate-50">
-                              <h3 className="font-bold text-[9px] md:text-[10px] mb-2 absolute top-0 left-0 bg-white px-2 -mt-2 ml-2 text-black border border-slate-300">1. FOTOĞRAFLI KANIT</h3>
-                              {f1 ? (
-                                  <img src={f1 as string} crossOrigin="anonymous" alt={`Ek Kanıt 1`} className="max-w-full max-h-full h-auto object-contain shadow-sm" />
-                              ) : (
-                                  <div className="text-slate-400 text-center tff-no-print"><span className="text-3xl md:text-5xl block mb-1">📸</span><p className="text-[9px] md:text-xs font-bold">1. Görsel (Varsa)</p></div>
-                              )}
-                              {prefix === 'aktif' && (
-                                  <label className="tff-no-print absolute bottom-1 right-1 cursor-pointer bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded text-[9px] md:text-xs font-bold shadow-md transition-colors">
-                                      {f1 ? 'Değiştir' : 'Seç'}
-                                      <input type="file" accept="image/*" className="hidden" onChange={(e: any) => handleFotoYukle(`${ekRapor.id}_1`, e)} />
-                                  </label>
-                              )}
-                          </div>
+                                {(f1 || f2) && (
+                                    <div className={`grid ${f1 && f2 ? 'grid-cols-2' : 'grid-cols-1'} gap-4 mb-4`}>
+                                        {f1 && (
+                                            <div className="border border-dashed border-black p-2 h-[380px] flex flex-col items-center justify-center relative bg-slate-50">
+                                                <h3 className="font-bold text-[10px] mb-2 absolute top-0 left-0 bg-white px-2 -mt-2 ml-2 text-black border border-slate-300">1. FOTOĞRAFLI KANIT</h3>
+                                                <img src={f1 as string} crossOrigin="anonymous" alt="Ek Kanıt 1" className="max-w-full max-h-full h-auto object-contain shadow-sm" />
+                                            </div>
+                                        )}
+                                        {f2 && (
+                                            <div className="border border-dashed border-black p-2 h-[380px] flex flex-col items-center justify-center relative bg-slate-50">
+                                                <h3 className="font-bold text-[10px] mb-2 absolute top-0 left-0 bg-white px-2 -mt-2 ml-2 text-black border border-slate-300">2. FOTOĞRAFLI KANIT</h3>
+                                                <img src={f2 as string} crossOrigin="anonymous" alt="Ek Kanıt 2" className="max-w-full max-h-full h-auto object-contain shadow-sm" />
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
-                          <div className="border border-dashed border-black p-2 h-[350px] md:h-[450px] flex flex-col items-center justify-center relative bg-slate-50">
-                              <h3 className="font-bold text-[9px] md:text-[10px] mb-2 absolute top-0 left-0 bg-white px-2 -mt-2 ml-2 text-black border border-slate-300">2. FOTOĞRAFLI KANIT</h3>
-                              {f2 ? (
-                                  <img src={f2 as string} crossOrigin="anonymous" alt={`Ek Kanıt 2`} className="max-w-full max-h-full h-auto object-contain shadow-sm" />
-                              ) : (
-                                  <div className="text-slate-400 text-center tff-no-print"><span className="text-3xl md:text-5xl block mb-1">📸</span><p className="text-[9px] md:text-xs font-bold">2. Görsel (Opsiyonel)</p></div>
-                              )}
-                              {prefix === 'aktif' && (
-                                  <label className="tff-no-print absolute bottom-1 right-1 cursor-pointer bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded text-[9px] md:text-xs font-bold shadow-md transition-colors">
-                                      {f2 ? 'Değiştir' : 'Seç'}
-                                      <input type="file" accept="image/*" className="hidden" onChange={(e: any) => handleFotoYukle(`${ekRapor.id}_2`, e)} />
-                                  </label>
-                              )}
-                          </div>
-                      </div>
+                                <div className="mb-4 block">
+                                    <h3 className="font-bold text-[10px] md:text-xs uppercase mb-1 bg-slate-100 p-1.5 border border-slate-300 text-black">OLAY DETAYI VE EK AÇIKLAMA:</h3>
+                                    <div className="olay-metni-alani w-full min-h-[140px] p-3 border border-slate-400 whitespace-pre-wrap break-words text-xs text-black leading-relaxed">
+                                        {ekRapor.text || ''}
+                                    </div>
+                                </div>
 
-                      {/* 🔥 4. YAZI ALANI 🔥 */}
-                      <div className="flex-1 flex flex-col mb-4">
-                          <h3 className="font-bold text-[10px] md:text-xs uppercase mb-1 bg-slate-100 p-1.5 border border-slate-300 text-black">OLAY DETAYI VE EK AÇIKLAMA:</h3>
-                          {prefix === 'aktif' ? <textarea value={ekRapor.text} onChange={(e: any) => ekRaporGuncelle(ekRapor.id, e.target.value)} className="w-full flex-1 outline-none border border-slate-300 bg-slate-50 p-3 text-[11px] md:text-xs text-black rounded" placeholder="Buraya detayları yazabilirsiniz..."></textarea> : <div className="w-full flex-1 p-3 border border-dashed border-black whitespace-pre-wrap text-[11px] md:text-xs text-black leading-relaxed">{ekRapor.text}</div>}
-                      </div>
+                                <RenderA4Footer />
+                            </div>
+                        );
+                    })}
 
-                      <RenderA4Footer />
-                  </div>
-              )})}
-                                
-                    {/* ========================================================== */}
-                    {/* GELİŞİM LİGİ - YAZDIRILABİLİR EK EVRAKLAR (DİNAMİK TAM SAYFA) */}
-                    {/* ========================================================== */}
+                    {/* GELİŞİM LİGİ EK EVRAK SAYFALARI */}
                     {raporTuru === 'gelisim' && Object.keys(gelisimPrintFotolar).length > 0 && (
                         <>
                             {(() => {
                                 const ekSayfalar = [];
-
                                 if (gelisimPrintFotolar['gelisim_ev_esame']) ekSayfalar.push({ id: 'ev_esame', url: gelisimPrintFotolar['gelisim_ev_esame'], baslik: 'EV SAHİBİ TAKIM MÜSABAKA ESAME LİSTESİ' });
                                 if (gelisimPrintFotolar['gelisim_ev_teknik']) ekSayfalar.push({ id: 'ev_teknik', url: gelisimPrintFotolar['gelisim_ev_teknik'], baslik: 'EV SAHİBİ TAKIM TEKNİK EKİP KADROSU' });
                                 if (gelisimPrintFotolar['gelisim_ev_foto']) ekSayfalar.push({ id: 'ev_foto', url: gelisimPrintFotolar['gelisim_ev_foto'], baslik: 'EV SAHİBİ TAKIM FOTOĞRAF ÇEKİM İZNİ' });
@@ -3569,7 +3531,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                 if (gelisimPrintFotolar['gelisim_mis_yayin']) ekSayfalar.push({ id: 'mis_yayin', url: gelisimPrintFotolar['gelisim_mis_yayin'], baslik: 'MİSAFİR TAKIM CANLI YAYIN İZNİ' });
 
                                 return ekSayfalar.map((sayfa) => (
-                                    <div key={sayfa.id} className="border-[3px] border-double border-slate-600 p-4 md:p-6 bg-white text-black font-sans mt-8 page-break-before-always bolunmez h-[1100px] flex flex-col relative">
+                                    <div key={sayfa.id} className="border-[3px] border-double border-slate-700 p-5 bg-white text-black font-sans mt-8 page-break-before-always block relative">
                                         <RenderA4Header />
                                         <RenderA4MatchInfo isEk={true} />
                                         <RenderTamSayfaResim url={sayfa.url as string} baslik={sayfa.baslik} />
@@ -3578,116 +3540,51 @@ const [kucukHeader, setKucukHeader] = useState(false);
                                 ));
                             })()}
 
-                            {/* 🔥 SAĞLIK VE SAHA GÖREVLİLERİ A4 ÇIKTISI 🔥 */}
-                                                                {(gelisimPrintFotolar['gelisim_saglik'] || gelisimPrintFotolar['gelisim_att'] || gelisimPrintFotolar['gelisim_sedyeci1'] || gelisimPrintFotolar['gelisim_sedyeci2'] || gelisimPrintFotolar['gelisim_saha_gor']) && (
-                                                                    <div className="border-[3px] border-double border-slate-600 p-4 md:p-6 bg-white text-black font-sans mt-8 page-break-before-always bolunmez h-[1100px] flex flex-col">
-                                                                        <RenderA4Header />
-                                                                        <RenderA4MatchInfo isEk={true} />
-
-                                                                        <h3 className="text-center font-black text-lg tracking-widest uppercase mb-4 py-2 bg-slate-100 border border-slate-300 rounded">SAĞLIK VE SAHA GÖREVLİLERİ KARTLARI</h3>
-
-                                                                        <div className="flex-1 grid grid-cols-2 gap-4 content-start">
-                                                                            {gelisimPrintFotolar['gelisim_saglik'] && (
-                                                                                <div className="border border-slate-300 p-2 text-center bg-slate-50">
-                                                                                    <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">DOKTOR KARTI</h4>
-                                                                                    <img src={gelisimPrintFotolar['gelisim_saglik'] as string} crossOrigin="anonymous" className="max-w-full h-[300px] mx-auto object-contain" />
-                                                                                </div>
-                                                                            )}
-                                                                            {gelisimPrintFotolar['gelisim_att'] && (
-                                                                                <div className="border border-slate-300 p-2 text-center bg-slate-50">
-                                                                                    <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">ATT KARTI</h4>
-                                                                                    <img src={gelisimPrintFotolar['gelisim_att'] as string} crossOrigin="anonymous" className="max-w-full h-[300px] mx-auto object-contain" />
-                                                                                </div>
-                                                                            )}
-                                                                            {gelisimPrintFotolar['gelisim_sedyeci1'] && (
-                                                                                <div className="border border-slate-300 p-2 text-center bg-slate-50">
-                                                                                    <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">1. SEDYECİ KARTI</h4>
-                                                                                    <img src={gelisimPrintFotolar['gelisim_sedyeci1'] as string} crossOrigin="anonymous" className="max-w-full h-[300px] mx-auto object-contain" />
-                                                                                </div>
-                                                                            )}
-                                                                            {gelisimPrintFotolar['gelisim_sedyeci2'] && (
-                                                                                <div className="border border-slate-300 p-2 text-center bg-slate-50">
-                                                                                    <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">2. SEDYECİ KARTI</h4>
-                                                                                    <img src={gelisimPrintFotolar['gelisim_sedyeci2'] as string} crossOrigin="anonymous" className="max-w-full h-[300px] mx-auto object-contain" />
-                                                                                </div>
-                                                                            )}
-                                                                            {gelisimPrintFotolar['gelisim_saha_gor'] && (
-                                                                                <div className="border border-slate-300 p-2 text-center bg-slate-50">
-                                                                                    <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">SAHA TANZİM GÖREVLİSİ</h4>
-                                                                                    <img src={gelisimPrintFotolar['gelisim_saha_gor'] as string} crossOrigin="anonymous" className="max-w-full h-[300px] mx-auto object-contain" />
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                        <RenderA4Footer />
-                                                                    </div>
-                                                                )}
+                            {(gelisimPrintFotolar['gelisim_saglik'] || gelisimPrintFotolar['gelisim_att'] || gelisimPrintFotolar['gelisim_sedyeci1'] || gelisimPrintFotolar['gelisim_sedyeci2'] || gelisimPrintFotolar['gelisim_saha_gor']) && (
+                                <div className="border-[3px] border-double border-slate-700 p-5 bg-white text-black font-sans mt-8 page-break-before-always block">
+                                    <RenderA4Header />
+                                    <RenderA4MatchInfo isEk={true} />
+                                    <h3 className="text-center font-black text-lg tracking-widest uppercase mb-4 py-2 bg-slate-100 border border-slate-300 rounded">SAĞLIK VE SAHA GÖREVLİLERİ KARTLARI</h3>
+                                    <div className="grid grid-cols-2 gap-4 content-start">
+                                        {gelisimPrintFotolar['gelisim_saglik'] && (
+                                            <div className="border border-slate-300 p-2 text-center bg-slate-50">
+                                                <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">DOKTOR KARTI</h4>
+                                                <img src={gelisimPrintFotolar['gelisim_saglik'] as string} crossOrigin="anonymous" className="max-w-full h-[280px] mx-auto object-contain" />
+                                            </div>
+                                        )}
+                                        {gelisimPrintFotolar['gelisim_att'] && (
+                                            <div className="border border-slate-300 p-2 text-center bg-slate-50">
+                                                <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">ATT KARTI</h4>
+                                                <img src={gelisimPrintFotolar['gelisim_att'] as string} crossOrigin="anonymous" className="max-w-full h-[280px] mx-auto object-contain" />
+                                            </div>
+                                        )}
+                                        {gelisimPrintFotolar['gelisim_sedyeci1'] && (
+                                            <div className="border border-slate-300 p-2 text-center bg-slate-50">
+                                                <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">1. SEDYECİ KARTI</h4>
+                                                <img src={gelisimPrintFotolar['gelisim_sedyeci1'] as string} crossOrigin="anonymous" className="max-w-full h-[280px] mx-auto object-contain" />
+                                            </div>
+                                        )}
+                                        {gelisimPrintFotolar['gelisim_sedyeci2'] && (
+                                            <div className="border border-slate-300 p-2 text-center bg-slate-50">
+                                                <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">2. SEDYECİ KARTI</h4>
+                                                <img src={gelisimPrintFotolar['gelisim_sedyeci2'] as string} crossOrigin="anonymous" className="max-w-full h-[280px] mx-auto object-contain" />
+                                            </div>
+                                        )}
+                                        {gelisimPrintFotolar['gelisim_saha_gor'] && (
+                                            <div className="border border-slate-300 p-2 text-center bg-slate-50">
+                                                <h4 className="text-xs font-black tracking-widest text-slate-700 mb-2 border-b border-slate-200 pb-1">SAHA TANZİM GÖREVLİSİ</h4>
+                                                <img src={gelisimPrintFotolar['gelisim_saha_gor'] as string} crossOrigin="anonymous" className="max-w-full h-[280px] mx-auto object-contain" />
+                                            </div>
+                                        )}
+                                    </div>
+                                    <RenderA4Footer />
+                                </div>
+                            )}
                         </>
                     )}
-
-                    {/* 🔥 YENİ GELİŞİM LİGİ FOTOĞRAF YÜKLEME ALANI (SADECE KOMİSER VERİ GİRİŞ EKRANI İÇİN) 🔥 */}
-                    {prefix === 'aktif' && raporTuru === 'gelisim' && (
-                        <div className="border-[3px] border-double border-slate-600 p-4 md:p-6 bg-white text-black font-sans mt-8 tff-no-print">
-                            <div className="flex items-center gap-3 border-b-2 border-slate-800 pb-3 mb-6">
-                                <span className="text-3xl">📸</span>
-                                <div>
-                                    <h3 className="font-black text-lg tracking-widest text-slate-800">
-                                        {String(mac?.kategori_adi || '').toLocaleUpperCase('tr-TR').includes('KADIN') || String(mac?.kategori_adi || '').toLocaleUpperCase('tr-TR').includes('KIZ') ? 'KADIN FUTBOL LİGLERİ' : 'GELİŞİM LİGİ'} RESMİ EVRAKLARI
-                                    </h3>
-                                    <p className="text-xs text-red-600 font-bold">Lütfen takım esamelerini ve teknik kadro listelerini okunaklı şekilde yükleyiniz. (Zorunludur)</p>
-                                </div>
-                            </div>
-
-                            <div className="space-y-8">
-                                {/* EV SAHİBİ */}
-                                <div>
-                                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-3 bg-blue-100 p-2 rounded border border-blue-200">
-                                        <h4 className="font-black text-sm text-blue-800 tracking-widest uppercase">🏠 EV SAHİBİ TAKIM: {turkceBuyukHarf(mac?.ev_sahibi)}</h4>
-                                        <label className="cursor-pointer bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded shadow text-[10px] font-black tracking-widest flex items-center gap-1 transition-transform hover:scale-105">
-                                            <span>⚡ AKILLI PDF (2 SAYFA) YÜKLE</span>
-                                            <input type="file" accept="application/pdf" className="hidden" onChange={(e) => handleAkilliPdfYukle('ev', e)} />
-                                        </label>
-                                    </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
-                                        <RenderGelisimUpload title="1. Esame Listesi (ZORUNLU)" imgKey="gelisim_ev_esame" />
-                                        <RenderGelisimUpload title="2. Teknik Kadro Listesi (ZORUNLU)" imgKey="gelisim_ev_teknik" />
-                                        <RenderGelisimUpload title="3. Fotoğraf Çekim İzni" imgKey="gelisim_ev_foto" />
-                                        <RenderGelisimUpload title="4. Canlı Yayın İzni" imgKey="gelisim_ev_yayin" />
-                                    </div>
-                                </div>
-
-                                {/* MİSAFİR */}
-                                <div>
-                                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-3 bg-amber-100 p-2 rounded border border-amber-200">
-                                        <h4 className="font-black text-sm text-amber-800 tracking-widest uppercase">🚌 MİSAFİR TAKIM: {turkceBuyukHarf(mac?.misafir_takim)}</h4>
-                                        <label className="cursor-pointer bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded shadow text-[10px] font-black tracking-widest flex items-center gap-1 transition-transform hover:scale-105">
-                                            <span>⚡ AKILLI PDF (2 SAYFA) YÜKLE</span>
-                                            <input type="file" accept="application/pdf" className="hidden" onChange={(e) => handleAkilliPdfYukle('mis', e)} />
-                                        </label>
-                                    </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
-                                        <RenderGelisimUpload title="1. Esame Listesi (ZORUNLU)" imgKey="gelisim_mis_esame" />
-                                        <RenderGelisimUpload title="2. Teknik Kadro Listesi (ZORUNLU)" imgKey="gelisim_mis_teknik" />
-                                        <RenderGelisimUpload title="3. Fotoğraf Çekim İzni" imgKey="gelisim_mis_foto" />
-                                        <RenderGelisimUpload title="4. Canlı Yayın İzni" imgKey="gelisim_mis_yayin" />
-                                    </div>
-                                </div>
-
-                                {/* SAĞLIK VE SAHA */}
-                                <div>
-                                    <h4 className="font-black text-sm bg-emerald-100 text-emerald-800 p-2 rounded border border-emerald-200 mb-3 tracking-widest uppercase">🏥 SAĞLIK VE SAHA GÖREVLİLERİ (Opsiyonel)</h4>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
-                                        <RenderGelisimUpload title="Doktor / Sağlıkçı (ATT) Kartı" imgKey="gelisim_saglik" />
-                                        <RenderGelisimUpload title="1. Sedyeci Kartı" imgKey="gelisim_sedyeci1" />
-                                        <RenderGelisimUpload title="2. Sedyeci Kartı" imgKey="gelisim_sedyeci2" />
-                                  <RenderGelisimUpload title="Saha Tanzim Görevlisi" imgKey="gelisim_saha_gor" />
-                              </div>
-                          </div>
-                      </div>
-                  </div>
-              )}
-          </div>
-      );
-  }
+                </div>
+            );
+        };
 
   // ==========================================
   // ANA EKRAN YÖNLENDİRİCİSİ (RENDER AKIŞI)
