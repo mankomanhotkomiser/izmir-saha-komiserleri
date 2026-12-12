@@ -2530,6 +2530,194 @@ const RaporKomutaStudyosu = (props: any) => {
     );
 };
 
+interface GonderimAnimasyonDurumu {
+    aktif: boolean;
+    asama: 'yukleniyor' | 'tamamlandi';
+    kayitTuru: 'hizli' | 'detayli';
+    evSahibi: string;
+    misafir: string;
+    skorMetni: string;
+    baslik: string;
+    altMesaj: string;
+}
+
+const GonderimAnimasyonModal = ({
+    durum,
+    onKapat
+}: {
+    durum: GonderimAnimasyonDurumu | null;
+    onKapat: () => void;
+}) => {
+    const [yuzde, setYuzde] = useState(0);
+
+    useEffect(() => {
+        if (!durum?.aktif) {
+            setYuzde(0);
+            return;
+        }
+        if (durum.asama === 'tamamlandi') {
+            setYuzde(100);
+            return;
+        }
+
+        setYuzde(0);
+        const baslangic = performance.now();
+        const toplamSure = 2850; // ~2.85 saniyede 0'dan 99'a akıcı sayım
+
+        const interval = setInterval(() => {
+            const gecen = performance.now() - baslangic;
+            const oran = Math.min(1, gecen / toplamSure);
+            const yumusakOran = 1 - Math.pow(1 - oran, 1.55);
+            const yeniDeger = Math.min(99, Math.floor(yumusakOran * 100));
+            setYuzde(yeniDeger);
+        }, 30);
+
+        return () => clearInterval(interval);
+    }, [durum?.aktif, durum?.asama]);
+
+    if (!durum?.aktif || typeof document === 'undefined') return null;
+
+    const tamamMi = durum.asama === 'tamamlandi';
+    const gosterilenYuzde = tamamMi ? 100 : yuzde;
+    const yaricap = 56;
+    const cevre = 2 * Math.PI * yaricap;
+    const dashOffset = cevre - (gosterilenYuzde / 100) * cevre;
+
+    let canliDurumNotu = 'Müsabaka verileri doğrulanıyor...';
+    if (tamamMi) {
+        canliDurumNotu = durum.altMesaj;
+    } else if (gosterilenYuzde >= 75) {
+        canliDurumNotu = 'Şube Yönetim Merkezine şifreli olarak işleniyor...';
+    } else if (gosterilenYuzde >= 35) {
+        canliDurumNotu =
+            durum.kayitTuru === 'detayli'
+                ? 'TFF resmi tutanağı ve ek evraklar paketleniyor...'
+                : 'Müsabaka skoru ve saha durumu paketleniyor...';
+    }
+
+    const vurguRenk = tamamMi
+        ? '#10b981'
+        : durum.kayitTuru === 'detayli'
+        ? '#3b82f6'
+        : '#f59e0b';
+
+    return createPortal(
+        <div className="fixed inset-0 z-[100000] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 font-sans select-none">
+            <div
+                className={`w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl border-2 transition-all duration-300 ${
+                    tamamMi
+                        ? 'bg-[#061a14] border-emerald-500 shadow-[0_0_50px_rgba(16,185,129,0.3)]'
+                        : 'bg-[#080d1a] border-slate-700 shadow-[0_0_50px_rgba(0,0,0,0.9)]'
+                }`}
+            >
+                {/* ÜST ROZET */}
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 mb-5">
+                    <span className={`w-2 h-2 rounded-full ${tamamMi ? 'bg-emerald-400' : 'bg-amber-400 animate-ping'}`}></span>
+                    <span className="text-[10px] font-black tracking-widest text-slate-300 uppercase">
+                        {tamamMi
+                            ? 'İLETİM ONAYLANDI'
+                            : durum.kayitTuru === 'detayli'
+                            ? 'RESMİ TUTANAK AKTARIMI'
+                            : 'CANLI SKOR AKTARIMI'}
+                    </span>
+                </div>
+
+                {/* DAİRESEL SAYAÇ (%0 -> %99 -> %100) */}
+                <div className="relative w-36 h-36 mx-auto mb-5 flex items-center justify-center">
+                    <svg className="w-full h-full -rotate-90" viewBox="0 0 132 132">
+                        <circle
+                            cx="66"
+                            cy="66"
+                            r={yaricap}
+                            fill="none"
+                            stroke="#1e293b"
+                            strokeWidth="10"
+                        />
+                        <circle
+                            cx="66"
+                            cy="66"
+                            r={yaricap}
+                            fill="none"
+                            stroke={vurguRenk}
+                            strokeWidth="10"
+                            strokeLinecap="round"
+                            strokeDasharray={cevre}
+                            strokeDashoffset={dashOffset}
+                            style={{ transition: 'stroke-dashoffset 60ms linear, stroke 250ms ease' }}
+                        />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                        {tamamMi ? (
+                            <>
+                                <span className="text-3xl leading-none mb-0.5">✅</span>
+                                <span className="text-xl font-black text-emerald-400 tabular-nums">%100</span>
+                            </>
+                        ) : (
+                            <>
+                                <span className="text-3xl font-black text-white tabular-nums tracking-tight">
+                                    %{gosterilenYuzde}
+                                </span>
+                                <span className="text-[9px] font-black text-slate-400 tracking-widest mt-0.5">
+                                    YÜKLENİYOR
+                                </span>
+                            </>
+                        )}
+                    </div>
+                </div>
+
+                {/* BAŞLIK */}
+                <h3
+                    className={`text-sm md:text-base font-black tracking-wider uppercase mb-2 ${
+                        tamamMi ? 'text-emerald-400' : 'text-white'
+                    }`}
+                >
+                    {durum.baslik}
+                </h3>
+
+                {/* MAÇ KARTI BANDI */}
+                <div className="bg-slate-950/90 border border-slate-800 rounded-2xl px-3.5 py-2.5 mb-4">
+                    <div className="text-[11px] font-black text-slate-200 truncate">
+                        {durum.evSahibi} <span className="text-slate-500 mx-1">vs</span> {durum.misafir}
+                    </div>
+                    <div className="text-xs font-black text-amber-400 mt-0.5 tracking-widest">
+                        {durum.skorMetni}
+                    </div>
+                </div>
+
+                {/* YATAY PROGRESS BAR */}
+                <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800 mb-3">
+                    <div
+                        className={`h-full rounded-full transition-all duration-75 ${
+                            tamamMi
+                                ? 'bg-emerald-500'
+                                : durum.kayitTuru === 'detayli'
+                                ? 'bg-gradient-to-r from-blue-600 via-cyan-400 to-blue-500'
+                                : 'bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-500'
+                        }`}
+                        style={{ width: `${gosterilenYuzde}%` }}
+                    />
+                </div>
+
+                {/* CANLI TELEMETRİ AÇIKLAMASI */}
+                <p className={`text-xs font-bold leading-relaxed min-h-[36px] ${tamamMi ? 'text-emerald-200' : 'text-slate-400'}`}>
+                    {canliDurumNotu}
+                </p>
+
+                {tamamMi && (
+                    <button
+                        type="button"
+                        onClick={onKapat}
+                        className="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs py-3 rounded-xl tracking-widest shadow-lg"
+                    >
+                        ✓ TAMAM
+                    </button>
+                )}
+            </div>
+        </div>,
+        document.body
+    );
+};
+
 export default function Home() {
     // --- 🔥 TUSOM AKILLI ŞEHİR RADARI (HİBRİT BEYİN) 🔥 ---
   const [aktifSehir, setAktifSehir] = useState('');
@@ -2889,6 +3077,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
   
   const [raporDetay, setRaporDetay] = useState<any>(defaultRaporDetay);
   const [skorKaydediliyor, setSkorKaydediliyor] = useState(false)
+  const [gonderimAnimasyon, setGonderimAnimasyon] = useState<GonderimAnimasyonDurumu | null>(null);
   // 🔥 MAÇ ÖNÜ KAYITLARI (DİJİTAL AJANDA) 🔥
   const [macOnuAcikMac, setMacOnuAcikMac] = useState<any | null>(null);
   const [macOnuForm, setMacOnuForm] = useState({ hakem: '', y_hakem_1: '', y_hakem_2: '', hakem_4: '', gozlemci: '', saglik: '', guvenlik: '', ozel_not: '' });
@@ -4323,7 +4512,24 @@ const [kucukHeader, setKucukHeader] = useState(false);
                 }
             }
 
+            const animBaslangicZamani = Date.now();
             setSkorKaydediliyor(true);
+            setGonderimAnimasyon({
+                aktif: true,
+                asama: 'yukleniyor',
+                kayitTuru,
+                evSahibi: turkceBuyukHarf(islemYapilanMac.ev_sahibi || '-'),
+                misafir: turkceBuyukHarf(islemYapilanMac.misafir_takim || '-'),
+                skorMetni:
+                    macDurumu === 'oynandi' && evSkor !== '' && misafirSkor !== ''
+                        ? `SKOR: ${evSkor} - ${misafirSkor}`
+                        : 'DURUM BİLDİRİMİ',
+                baslik:
+                    kayitTuru === 'detayli'
+                        ? 'RAPORUNUZ YÖNETİME GÖNDERİLİYOR...'
+                        : 'HIZLI SKOR GÖNDERİLİYOR...',
+                altMesaj: ''
+            });
             let kaydedilecekDetay = { ...raporDetay };
             kaydedilecekDetay.hakem = temizHakem(kaydedilecekDetay.hakem);
             kaydedilecekDetay.y_hakem_1 = temizHakem(kaydedilecekDetay.y_hakem_1);
@@ -4398,17 +4604,51 @@ const [kucukHeader, setKucukHeader] = useState(false);
             try {
                 const { error } = await supabase.from('musabakalar').update(guncellenecekVeri).eq('id', macId);
                 if (!error) {
-                    const guncelMacObjesi = { ...islemYapilanMac, ...guncellenecekVeri };
-                    setKomiserMaclari((prev: any[]) => prev.map((m: any) => m.id === macId ? guncelMacObjesi : m));
-                    if (gorevTamamlandiMi(guncelMacObjesi)) {
-                        skorFormunuSifirla();
-                        alert("✅ Görevinizin skoru ve raporu eksiksiz tamamlandı! Müsabaka Görev Kartınızdan kaldırılıp Geçmiş Maç Arşivine taşındı.");
-                    } else {
-                        alert(kayitTuru === 'detayli' ? "✅ TFF Detaylı Resmi Tutanağı Şube Yönetimine başarıyla iletildi!" : "✅ Hızlı Skor Bildirimi Şube Yönetimine iletildi! (Detaylı raporu da gönderdiğinizde maç Görev Kartınızdan otomatik kalkacaktır.)");
+                    // Veritabanı milisaniyede bitse bile 0 -> 99 sayacının 3 saniye akmasını tamamla
+                    const gecenSure = Date.now() - animBaslangicZamani;
+                    const kalanSure = Math.max(0, 2900 - gecenSure);
+                    if (kalanSure > 0) {
+                        await new Promise((resolve) => setTimeout(resolve, kalanSure));
                     }
-                } else { alert("Hata oluştu: " + error.message); }
-            } catch (err) { alert("Bağlantı hatası!"); }
-            finally { setSkorKaydediliyor(false); }
+
+                    const guncelMacObjesi = { ...islemYapilanMac, ...guncellenecekVeri };
+                    const gorevBitti = gorevTamamlandiMi(guncelMacObjesi);
+                    setKomiserMaclari((prev: any[]) => prev.map((m: any) => m.id === macId ? guncelMacObjesi : m));
+                    if (gorevBitti) {
+                        skorFormunuSifirla();
+                    }
+
+                    setGonderimAnimasyon((prev) =>
+                        prev
+                            ? {
+                                  ...prev,
+                                  asama: 'tamamlandi',
+                                  baslik: gorevBitti
+                                      ? 'GÖREV VE RAPOR TAMAMLANDI!'
+                                      : kayitTuru === 'detayli'
+                                      ? 'RAPOR YÖNETİME İLETİLDİ!'
+                                      : 'HIZLI SKOR YÖNETİME İLETİLDİ!',
+                                  altMesaj: gorevBitti
+                                      ? 'Skor ve TFF raporunuz eksiksiz ulaştı. Maç Görev Kartınızdan kaldırılıp Geçmiş Maç Arşivine taşındı.'
+                                      : kayitTuru === 'detayli'
+                                      ? 'TFF Detaylı Resmi Tutanağı ve tüm evraklar Şube Yönetimine başarıyla kaydedildi.'
+                                      : 'Skorunuz ulaştı. Detaylı raporu da gönderdiğinizde maç Görev Kartınızdan otomatik kalkacaktır.'
+                              }
+                            : null
+                    );
+
+                    await new Promise((resolve) => setTimeout(resolve, 1600));
+                    setGonderimAnimasyon(null);
+                } else {
+                    setGonderimAnimasyon(null);
+                    alert("Hata oluştu: " + error.message);
+                }
+            } catch (err) {
+                setGonderimAnimasyon(null);
+                alert("Bağlantı hatası!");
+            } finally {
+                setSkorKaydediliyor(false);
+            }
         };
 
         // 🔥 TEBELLÜĞ BEKLEYEN MAÇLAR İÇİN TATLI DİNG-DONG ALARMI 🔥
@@ -6053,6 +6293,10 @@ const [kucukHeader, setKucukHeader] = useState(false);
         return (
             <Fragment>
                 {ekranIcerigi}
+                <GonderimAnimasyonModal
+                    durum={gonderimAnimasyon}
+                    onKapat={() => setGonderimAnimasyon(null)}
+                />
                 {sifremiUnuttumAcik && (
                     <div className="fixed inset-0 bg-black/80 z-[120] flex items-center justify-center p-4 backdrop-blur-sm">
                         <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-fade-in-up border border-slate-300 p-6 relative">
