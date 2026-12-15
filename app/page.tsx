@@ -976,6 +976,72 @@ const AkilliKisiSecici = ({
 
 
 
+// 🔥 AKILLI DİSİPLİN & İHRAÇ YAKALAYICI ("2. SARIDAN İHRAÇ" DAHİL ASLA OLAYSIZ KAYDETTİRMEZ) 🔥
+const metindeDisiplinOlayiVarMi = (hamMetin: any): boolean => {
+    if (!hamMetin) return false;
+    let norm = turkceBuyukHarf(String(hamMetin))
+        .replace(/İ/g, 'I')
+        .replace(/Ş/g, 'S')
+        .replace(/Ğ/g, 'G')
+        .replace(/Ü/g, 'U')
+        .replace(/Ö/g, 'O')
+        .replace(/Ç/g, 'C')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    if (norm.length < 4) return false;
+
+    // 1. Önce "ihraç olmamıştır / kırmızı kart çıkmadı / olay yoktur" gibi olumsuz (temiz) ifadeleri ayıkla
+    norm = norm
+        .replace(
+            /(?:HERHANGI\s+BIR\s+)?(?:OLAY|IHRAC|KIRMIZI\s*KART|SARI\s*KART|KART|SORUN|TASKINLIK|KAVGA)(?:\s+(?:VE|VEYA|YADA|ILE)\s+(?:OLAY|IHRAC|KIRMIZI\s*KART|KART|SORUN|TASKINLIK|KAVGA))*\s+(?:YOKTUR|YOK|OLMADI|OLMAMISTIR|YASANMADI|YASANMAMISTIR|CIKMADI|CIKMAMISTIR|GORULMEDI|GORULMEMISTIR|GOSTERILMEDI|GOSTERILMEMISTIR|BULUNMAMAKTADIR)/g,
+            ' '
+        )
+        .replace(/(?:IHRAC|KIRMIZI\s*KART|OLAY)\s+(?:OLMADAN|OLMAKSIZIN|YASANMADAN)/g, ' ');
+
+    // 2. Pozitif ihraç, ikinci sarı, kırmızı kart ve saha dışı kalıpları
+    const disiplinKaliplari: RegExp[] = [
+        /\bIHRAC\b/,
+        /\bIHRACI\b/,
+        /\bKIRMIZI\s*KART/,
+        /\bDIREKT\s*KIRMIZI/,
+        /(?:\b2\s*\.|\bIKINCI|\bCIFT)\s*SARI/,
+        /\bSARIDAN\s*(?:IHRAC|ATIL|OYUN\s*DISI|KIRMIZI)/,
+        /\bSARI\s*KARTTAN\s*(?:IHRAC|ATIL|OYUN\s*DISI|KIRMIZI)/,
+        /\bOYUNDAN\s*ATIL/,
+        /\bOYUN\s*DISI\s*(?:KAL|BIRAK|EDIL|OL)/,
+        /\bTRIBUNE\s*GONDER/,
+        /\bSAHA\s*DISINA\s*(?:GONDER|CIKAR|ATIL)/,
+        /\bTEKNIK\s*ALANDAN\s*(?:ATIL|IHRAC|GONDER)/,
+        /\bKULUBEDEN\s*(?:ATIL|IHRAC|GONDER)/
+    ];
+
+    return disiplinKaliplari.some((rx) => rx.test(norm));
+};
+
+const rapordaDisiplinUnsuruVarMi = (detayObj: any, hizliNot?: any): boolean => {
+    const d = parseDetay(detayObj);
+
+    const evIhracVar = Array.isArray(d?.ihrac_ev) && d.ihrac_ev.some(
+        (x: any) => x && (String(x.forma || '').trim() !== '' || String(x.isim || '').trim() !== '' || String(x.lisans || '').trim() !== '')
+    );
+    const misIhracVar = Array.isArray(d?.ihrac_mis) && d.ihrac_mis.some(
+        (x: any) => x && (String(x.forma || '').trim() !== '' || String(x.isim || '').trim() !== '' || String(x.lisans || '').trim() !== '')
+    );
+    if (evIhracVar || misIhracVar) return true;
+
+    if (metindeDisiplinOlayiVarMi(hizliNot)) return true;
+    if (metindeDisiplinOlayiVarMi(d?.tff_not)) return true;
+    if (metindeDisiplinOlayiVarMi(d?.gelisim_sorular?.olumsuz_diger)) return true;
+    if (metindeDisiplinOlayiVarMi(d?.gelisim_sorular?.degerlendirme)) return true;
+
+    if (Array.isArray(d?.ek_raporlar) && d.ek_raporlar.some((ek: any) => metindeDisiplinOlayiVarMi(ek?.text))) {
+        return true;
+    }
+
+    return false;
+};
+
 // ============================================================================
 // 🏟️ SIFIRA SIFIR TAM EKRAN İHRAÇ, TUTANAK VE RAPOR KOMUTA STÜDYOSU
 // ============================================================================
@@ -1511,6 +1577,18 @@ const RaporKomutaStudyosu = (props: any) => {
     const doluEvIhraclar = temizIhracListesiAl('ihrac_ev');
     const doluMisIhraclar = temizIhracListesiAl('ihrac_mis');
 
+    // İhraç tablosunda kayıt veya metinde "2. sarı / ihraç / kırmızı kart" varsa OLAYSIZ seçimini anında iptal et
+    const zorunluDisiplinAlgilandi = React.useMemo(
+        () => rapordaDisiplinUnsuruVarMi(raporDetay, ortakOlayMetni),
+        [raporDetay, ortakOlayMetni]
+    );
+
+    useEffect(() => {
+        if (zorunluDisiplinAlgilandi && olayDurumu === 'olaysiz') {
+            setOlayDurumu('teknik_olay');
+        }
+    }, [zorunluDisiplinAlgilandi, olayDurumu, setOlayDurumu]);
+
     const ihracKaydetHandler = (
         takim: 'ev' | 'mis',
         duzenlenenIndex: number | null,
@@ -1845,17 +1923,27 @@ const RaporKomutaStudyosu = (props: any) => {
                             <div className="grid grid-cols-3 gap-2 mb-2">
                                 <button
                                     type="button"
-                                    onClick={() => { if (macDurumu === 'oynandi' || macDurumu === '') setOlayDurumu('olaysiz'); }}
+                                    onClick={() => {
+                                        if (zorunluDisiplinAlgilandi) {
+                                            alert('⛔ DİSİPLİN KİLİDİ:\n\nRaporunuzda ihraç (kırmızı kart / ikinci sarı karttan ihraç) kaydı veya ifadesi bulunduğu için bu müsabaka kesinlikle "OLAYSIZ" olarak bildirilemez!');
+                                            setOlayDurumu('teknik_olay');
+                                            return;
+                                        }
+                                        if (macDurumu === 'oynandi' || macDurumu === '') {
+                                            setOlayDurumu('olaysiz');
+                                        }
+                                    }}
                                     disabled={macDurumu === 'yarida_kaldi' || macDurumu === 'oynanmadi' || macDurumu === 'takimlar_cikmadi'}
-                                    className={`py-3 px-2 rounded-xl font-black border-2 text-xs transition-all min-h-[58px] ${
-                                        macDurumu === 'yarida_kaldi' || macDurumu === 'oynanmadi' || macDurumu === 'takimlar_cikmadi'
-                                            ? 'opacity-30 cursor-not-allowed bg-slate-900 border-slate-800 text-slate-500'
+                                    className={`py-3 px-2 rounded-xl font-black border-2 text-xs transition-all min-h-[58px] flex flex-col items-center justify-center ${
+                                        macDurumu === 'yarida_kaldi' || macDurumu === 'oynanmadi' || macDurumu === 'takimlar_cikmadi' || zorunluDisiplinAlgilandi
+                                            ? 'opacity-40 bg-slate-900 border-slate-800 text-slate-500'
                                             : olayDurumu === 'olaysiz'
                                             ? 'bg-emerald-600 border-emerald-400 text-white shadow-md'
                                             : 'bg-slate-900 border-slate-800 text-slate-400'
                                     }`}
                                 >
-                                    OLAYSIZ
+                                    <span>{zorunluDisiplinAlgilandi ? '🔒 OLAYSIZ' : 'OLAYSIZ'}</span>
+                                    {zorunluDisiplinAlgilandi && <span className="text-[8px] text-amber-400 mt-0.5">İHRAÇ VAR</span>}
                                 </button>
                                 <button
                                     type="button"
@@ -2981,19 +3069,61 @@ const [kucukHeader, setKucukHeader] = useState(false);
   const [mazeretKaydediliyor, setMazeretKaydediliyor] = useState(false)
   const [mazeretKaydedildi, setMazeretKaydedildi] = useState(false)
   const [kompleYokum, setKompleYokum] = useState(false)
-  const [mazeretTipi, setMazeretTipi] = useState<'yok' | 'full' | 'secmeli' | null>(null)
-  
+  const [mazeretTipi, setMazeretTipi] = useState<'yok' | 'full' | 'secmeli' | 'uzun_sureli' | null>(null)
+
+  // 🔥 UZUN SÜRELİ / ÇOKLU HAFTA MAZERET & ÖNDER ASLAN ÖZEL TEST HAFIZASI 🔥
+  const [onderMazeretTestAcik, setOnderMazeretTestAcik] = useState(false)
+  const [uzunMazeretModu, setUzunMazeretModu] = useState<'hafta_secimli' | 'suresiz'>('hafta_secimli')
+  const [seciliUzunHaftalar, setSeciliUzunHaftalar] = useState<number[]>([])
+  const [uzunMazeretNedeni, setUzunMazeretNedeni] = useState<'saglik' | 'sehir_disi' | 'is_gorev' | 'diger'>('saglik')
+  const [aktifUzunMazeretHaftalari, setAktifUzunMazeretHaftalari] = useState<number[]>([])
+
+  const isOnderMazeretTestYetkili =
+      String(seciliKomiser?.komiser_id) === 'mankoman' ||
+      String(seciliKomiser?.komiser_id).startsWith('admin') ||
+      String(seciliKomiser?.komiser_id).includes('35262735');
+
+  const mazeretHedefHaftaHesapla = (sehirKodu: string, aktifHafta: number) => {
+      if (isMazeretWindowOpen(sehirKodu)) {
+          return aktifHafta + 1;
+      }
+      const now = new Date();
+      const day = now.getDay();
+      const nextSunday = new Date(now);
+      if (day !== 0) nextSunday.setDate(now.getDate() + (7 - day));
+      const hedefCuma = new Date(nextSunday);
+      hedefCuma.setDate(nextSunday.getDate() + 5);
+      return haftaNoHesapla(hedefCuma.getTime());
+  };
+
+  const uzunMazeretNedenEtiketi = (neden?: string) => {
+      if (neden === 'saglik') return '🏥 SAĞLIK / AMELİYAT / RAPOR';
+      if (neden === 'sehir_disi') return '✈️ ŞEHİR DIŞI / YURT DIŞI / SEYAHAT';
+      if (neden === 'is_gorev') return '💼 İŞ / RESMİ GÖREV';
+      return '📌 DİĞER UZUN SÜRELİ MAZERET';
+  };
+
   // 🔥 YENİ: MAZERET GEÇMİŞİ HAFIZASI 🔥
   const [mevcutMazeret, setMevcutMazeret] = useState<any | null>(null)
   const [mazeretDuzenleModu, setMazeretDuzenleModu] = useState(false)
 
   const mazeretiGuncellemeyeBasla = () => {
       if (mevcutMazeret) {
-          setMazeretTipi(mevcutMazeret.detaylar?.mod || 'yok');
-          setKompleYokum(mevcutMazeret.komple_yok);
+          const kayitliMod = mevcutMazeret.detaylar?.mod || (mevcutMazeret.komple_yok ? 'yok' : 'full');
+          setMazeretTipi(kayitliMod);
+          setKompleYokum(Boolean(mevcutMazeret.komple_yok));
           setGenelMerkez(mevcutMazeret.detaylar?.genelMerkez ?? true);
           setGenelDeplasman(mevcutMazeret.detaylar?.genelDeplasman ?? false);
           if (mevcutMazeret.detaylar?.gunler) { setGunler(mevcutMazeret.detaylar.gunler); }
+          if (kayitliMod === 'uzun_sureli') {
+              setUzunMazeretModu(mevcutMazeret.detaylar?.uzunMod === 'suresiz' ? 'suresiz' : 'hafta_secimli');
+              setUzunMazeretNedeni(mevcutMazeret.detaylar?.neden || 'saglik');
+              setSeciliUzunHaftalar(
+                  aktifUzunMazeretHaftalari.length > 0
+                      ? aktifUzunMazeretHaftalari
+                      : (Array.isArray(mevcutMazeret.detaylar?.seciliHaftalar) ? mevcutMazeret.detaylar.seciliHaftalar : [])
+              );
+          }
           setMazeretNotu(mevcutMazeret.aciklama || '');
       }
       setMazeretDuzenleModu(true);
@@ -3001,6 +3131,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
 
   const mazeretiSifirla = () => {
       setMazeretTipi(null); setKompleYokum(false); setGenelMerkez(true); setGenelDeplasman(false); setMazeretNotu('');
+      setUzunMazeretModu('hafta_secimli'); setSeciliUzunHaftalar([]); setUzunMazeretNedeni('saglik');
       setGunler({
         cuma: { ...defaultGunDurumu }, cumartesi: { ...defaultGunDurumu }, pazar: { ...defaultGunDurumu },
         pazartesi: { ...defaultGunDurumu }, sali: { ...defaultGunDurumu }, carsamba: { ...defaultGunDurumu }, persembe: { ...defaultGunDurumu }
@@ -3768,35 +3899,52 @@ const [kucukHeader, setKucukHeader] = useState(false);
     let isMounted = true;
     if (seciliKomiser && globalAktifHaftaNo > 0) {
         const checkZorunluMazeret = async () => {
-            if (isMazeretWindowOpen(aktifSehir)) {
-                const hedefHafta = globalAktifHaftaNo + 1;
-                const { data, error } = await supabase
-                    .from('mazeretler')
-                    .select('*')
-                    .eq('komiser_id', seciliKomiser.komiser_id)
-                    .eq('hafta_no', hedefHafta)
-                    .eq('sehir', aktifSehir);
-                
-                if (isMounted) {
-                    if (!error && data && data.length > 0) { 
-                        setZorunluMazeret(false); 
-                        setMevcutMazeret(data[0]);
-                        setMazeretDuzenleModu(false);
-                    } 
-                    else { 
-                        setZorunluMazeret(true); 
-                        setMevcutMazeret(null);
-                        setMazeretDuzenleModu(true);
-                    }
+            const pencereAcik = isMazeretWindowOpen(aktifSehir);
+            const hedefHafta = mazeretHedefHaftaHesapla(aktifSehir, globalAktifHaftaNo);
+
+            const { data, error } = await supabase
+                .from('mazeretler')
+                .select('*')
+                .eq('komiser_id', seciliKomiser.komiser_id)
+                .gte('hafta_no', hedefHafta)
+                .order('hafta_no', { ascending: true });
+
+            if (!isMounted) return;
+
+            const gelecekKayitlar = !error && Array.isArray(data) ? data : [];
+            const uzunHaftalar = gelecekKayitlar
+                .filter((r: any) => r.detaylar?.mod === 'uzun_sureli')
+                .map((r: any) => Number(r.hafta_no));
+            setAktifUzunMazeretHaftalari(uzunHaftalar);
+
+            const hedefKayit = gelecekKayitlar.find((r: any) => Number(r.hafta_no) === hedefHafta) || null;
+
+            if (pencereAcik) {
+                if (hedefKayit) {
+                    setZorunluMazeret(false);
+                    setMevcutMazeret(hedefKayit);
+                    setMazeretDuzenleModu(false);
+                } else {
+                    setZorunluMazeret(true);
+                    setMevcutMazeret(null);
+                    setMazeretDuzenleModu(true);
                 }
             } else {
-                if (isMounted) { setZorunluMazeret(false); setMevcutMazeret(null); }
+                setZorunluMazeret(false);
+                if (hedefKayit) {
+                    setMevcutMazeret(hedefKayit);
+                    setMazeretDuzenleModu(false);
+                } else {
+                    setMevcutMazeret(null);
+                    setMazeretDuzenleModu(true);
+                }
             }
         };
         checkZorunluMazeret();
     }
     return () => { isMounted = false; };
-  }, [seciliKomiser, globalAktifHaftaNo]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seciliKomiser, globalAktifHaftaNo, aktifSehir, onderMazeretTestAcik]);
 
   useEffect(() => {
     if (aktifEkran === 'dashboard' && !zorunluMazeret) {
@@ -4211,6 +4359,36 @@ const [kucukHeader, setKucukHeader] = useState(false);
     setTebellugYukleniyor(false);
   }
 
+  const uzunSureliMazeretiSonlandir = async () => {
+    const hedefHafta = mazeretHedefHaftaHesapla(aktifSehir, globalAktifHaftaNo);
+    const onay = window.confirm(
+      `🟢 GÖREVE DÖNÜŞ ONAYI\n\n${hedefHafta}. Hafta (${getHaftaTarihAraligi(hedefHafta)}) ve sonrasındaki tüm uzun süreli mazeret kayıtlarınız kaldırılacaktır.\n\nArdından bu hafta için müsaitlik durumunuzu seçebilirsiniz. Onaylıyor musunuz?`
+    );
+    if (!onay) return;
+
+    setMazeretKaydediliyor(true);
+    try {
+      const { error } = await supabase
+        .from('mazeretler')
+        .delete()
+        .eq('komiser_id', seciliKomiser?.komiser_id || '')
+        .gte('hafta_no', hedefHafta);
+
+      if (!error) {
+        setAktifUzunMazeretHaftalari([]);
+        setMevcutMazeret(null);
+        mazeretiSifirla();
+        alert(`✅ Uzun süreli mazeretiniz sonlandırıldı! Şimdi ${hedefHafta}. Hafta için müsaitlik tercihinizi seçip kaydedebilirsiniz.`);
+      } else {
+        alert('İşlem sırasında hata oluştu: ' + error.message);
+      }
+    } catch (e) {
+      alert('Bağlantı hatası oluştu.');
+    } finally {
+      setMazeretKaydediliyor(false);
+    }
+  };
+
   const mazeretKaydet = async () => {
     if (!mazeretTipi && !kompleYokum) { alert("⚠️ Lütfen size uygun olan seçeneklerden birini işaretleyiniz!"); return; }
     if (mazeretTipi === 'full' && !genelMerkez && !genelDeplasman) { alert("⚠️ Tüm Hafta Müsaitim seçeneğini işaretlediniz ancak Merkez veya Deplasman seçmediniz."); return; }
@@ -4218,8 +4396,79 @@ const [kucukHeader, setKucukHeader] = useState(false);
       const aktifGunVarMi = Object.values(gunler).some((g: any) => g.active);
       if (!aktifGunVarMi) { alert("⚠️ Seçmeli müsaitlik dediniz ancak hiçbir gün seçmediniz. Lütfen müsait olduğunuz günleri işaretleyiniz."); return; }
     }
+
+    const hedefHafta = mazeretHedefHaftaHesapla(aktifSehir, globalAktifHaftaNo);
+    const kayitSehri = seciliKomiser?.sehir || (aktifSehir === 'genelmerkez' ? 'izmir' : aktifSehir) || 'izmir';
+
+    if (mazeretTipi === 'uzun_sureli') {
+      if (uzunMazeretModu === 'hafta_secimli' && seciliUzunHaftalar.filter((h) => h >= hedefHafta).length === 0) {
+        alert("⚠️ Lütfen mazeretli olacağınız haftaları listeden işaretleyiniz veya 'İkinci Bir Bildirime Kadar' seçeneğini seçiniz!");
+        return;
+      }
+      if (mazeretNotu.trim().length < 3) {
+        alert("⚠️ Uzun süreli mazeret bildirimi için lütfen alt kısımdaki açıklama kutusuna kısaca mazeret sebebinizi (Örn: Ameliyat / İstirahat / Şehir dışı) yazınız.");
+        return;
+      }
+
+      const sezonSonuHafta = Math.max(hedefHafta + 25, 38);
+      const kaydedilecekHaftalar =
+        uzunMazeretModu === 'suresiz'
+          ? Array.from({ length: sezonSonuHafta - hedefHafta + 1 }, (_, i) => hedefHafta + i)
+          : Array.from(new Set(seciliUzunHaftalar.filter((h) => h >= hedefHafta))).sort((a, b) => a - b);
+
+      const minH = kaydedilecekHaftalar[0];
+      const maxH = kaydedilecekHaftalar[kaydedilecekHaftalar.length - 1];
+
+      setMazeretKaydediliyor(true);
+      try {
+        await supabase
+          .from('mazeretler')
+          .delete()
+          .eq('komiser_id', seciliKomiser?.komiser_id || '')
+          .gte('hafta_no', hedefHafta);
+
+        const payloadListesi = kaydedilecekHaftalar.map((hNo: number) => ({
+          komiser_id: seciliKomiser?.komiser_id || '',
+          hafta_no: hNo,
+          komple_yok: true,
+          aciklama: mazeretNotu.trim(),
+          sehir: kayitSehri,
+          detaylar: {
+            mod: 'uzun_sureli',
+            uzunMod: uzunMazeretModu,
+            neden: uzunMazeretNedeni,
+            seciliHaftalar: uzunMazeretModu === 'hafta_secimli' ? kaydedilecekHaftalar : null,
+            baslangicHafta: minH,
+            bitisHafta: maxH,
+            toplamHafta: kaydedilecekHaftalar.length,
+            genelMerkez: null,
+            genelDeplasman: null,
+            gunler: null
+          }
+        }));
+
+        const { error } = await supabase.from('mazeretler').insert(payloadListesi);
+        if (!error) {
+          const hedefKayit = payloadListesi.find((p) => p.hafta_no === hedefHafta) || payloadListesi[0];
+          setAktifUzunMazeretHaftalari(kaydedilecekHaftalar);
+          setMevcutMazeret(hedefKayit);
+          setMazeretDuzenleModu(false);
+          setMazeretKaydedildi(true);
+          setZorunluMazeret(false);
+          setTimeout(() => { setAktifEkran('dashboard'); setMazeretKaydedildi(false); }, 3000);
+        } else {
+          alert("Sisteme iletilemedi: " + error.message);
+        }
+      } catch (err) {
+        alert("Bağlantı hatası oluştu.");
+      } finally {
+        setMazeretKaydediliyor(false);
+      }
+      return;
+    }
+
+    // NORMAL HAFTALIK KAYIT (Eğer önceden uzun süreli mazereti varsa ve normal haftalığa döndüyse ileri haftaları da temizle)
     setMazeretKaydediliyor(true);
-    const hedefHafta = globalAktifHaftaNo + 1;
     const temizGunler = JSON.parse(JSON.stringify(gunler));
     if (kompleYokum || mazeretTipi === 'yok') { Object.keys(temizGunler).forEach((g: string) => { temizGunler[g].active = false; }); } 
     else if (mazeretTipi === 'full') { Object.keys(temizGunler).forEach((g: string) => { temizGunler[g] = { active: true, merkez: genelMerkez, deplasman: genelDeplasman, tumGun: true, baslangic: '09:00', bitis: '22:00' }; }); }
@@ -4229,11 +4478,16 @@ const [kucukHeader, setKucukHeader] = useState(false);
       hafta_no: hedefHafta, 
       komple_yok: kompleYokum || mazeretTipi === 'yok', 
       aciklama: mazeretNotu,
-      sehir: aktifSehir, // 🔥 ŞEHİR MÜHRÜ BURADA BASILIYOR 🔥
+      sehir: kayitSehri,
       detaylar: { mod: mazeretTipi, genelMerkez: mazeretTipi === 'full' ? genelMerkez : null, genelDeplasman: mazeretTipi === 'full' ? genelDeplasman : null, gunler: (mazeretTipi === 'secmeli' || mazeretTipi === 'full') ? temizGunler : null }
     };
     try {
-      await supabase.from('mazeretler').delete().match({ komiser_id: seciliKomiser?.komiser_id || '', hafta_no: hedefHafta });
+      if (aktifUzunMazeretHaftalari.length > 0 || mevcutMazeret?.detaylar?.mod === 'uzun_sureli') {
+        await supabase.from('mazeretler').delete().eq('komiser_id', seciliKomiser?.komiser_id || '').gte('hafta_no', hedefHafta);
+        setAktifUzunMazeretHaftalari([]);
+      } else {
+        await supabase.from('mazeretler').delete().match({ komiser_id: seciliKomiser?.komiser_id || '', hafta_no: hedefHafta });
+      }
       const { error } = await supabase.from('mazeretler').insert([payload]);
       if (!error) {
         setMevcutMazeret(payload);
@@ -4996,10 +5250,17 @@ const [kucukHeader, setKucukHeader] = useState(false);
                 kaydedilecekDetay.detayli_kaydedildi = Boolean(raporDetay.detayli_kaydedildi || mevcutDetay.detayli_kaydedildi);
             }
 
+            // ⛔ KESİN DİSİPLİN DUVARI: İhraç tablosu doluysa veya metinde ihraç/2. sarı/kırmızı kart geçiyorsa ASLA "olaysiz" kaydedilemez!
+            const disiplinVar = rapordaDisiplinUnsuruVarMi(kaydedilecekDetay, raporNotu);
+            const nihaiOlayDurumu = (olayDurumu === 'olaysiz' && disiplinVar) ? 'teknik_olay' : olayDurumu;
+            if (nihaiOlayDurumu !== olayDurumu) {
+                setOlayDurumu(nihaiOlayDurumu);
+            }
+
             const guncellenecekVeri = {
                 ev_sahibi_skor: (macDurumu === 'takimlar_cikmadi' || macDurumu === 'oynanmadi' || evSkor === '') ? null : Number(evSkor),
                 misafir_skor: (macDurumu === 'takimlar_cikmadi' || macDurumu === 'oynanmadi' || misafirSkor === '') ? null : Number(misafirSkor),
-                mac_durumu: macDurumu, olay_durumu: olayDurumu, rapor_notu: raporNotu, skor_girildi: true, tff_rapor_detaylari: kaydedilecekDetay
+                mac_durumu: macDurumu, olay_durumu: nihaiOlayDurumu, rapor_notu: raporNotu, skor_girildi: true, tff_rapor_detaylari: kaydedilecekDetay
             };
 
             try {
@@ -5895,6 +6156,553 @@ const [kucukHeader, setKucukHeader] = useState(false);
         let ekranIcerigi = null;
 
         if (gercekAktifEkran === 'mazeretBildir') {
+            const pencereNormalAcik = isMazeretWindowOpen(aktifSehir);
+            const testModuAktif = !pencereNormalAcik && isOnderMazeretTestYetkili && onderMazeretTestAcik;
+            const mazeretEkraniAcik = pencereNormalAcik || testModuAktif;
+            const aktifHedefHafta = mazeretHedefHaftaHesapla(aktifSehir, globalAktifHaftaNo);
+            const gelecek16Hafta = Array.from({ length: 16 }, (_, idx) => aktifHedefHafta + idx);
+            const subeGorunenAd = turkceBuyukHarf(seciliKomiser?.sehir || (aktifSehir === 'genelmerkez' ? 'İZMİR' : aktifSehir) || 'İZMİR');
+
+            ekranIcerigi = (
+                <main className="min-h-screen bg-slate-100 flex flex-col font-sans">
+                    {renderOrtakHeader(!zorunluMazeret)}
+                    {mazeretKaydedildi ? (
+                        <div className="flex-1 flex items-center justify-center p-4">
+                            <div className="bg-emerald-50 border-2 border-emerald-500 text-emerald-800 p-8 md:p-10 rounded-2xl text-center shadow-xl animate-fade-in-up max-w-md w-full">
+                                <span className="text-6xl md:text-7xl block mb-5 drop-shadow-md">✅</span>
+                                <h3 className="text-xl md:text-2xl font-black tracking-widest mb-3 text-emerald-900">BAŞARILI!</h3>
+                                <p className="font-bold text-sm md:text-base leading-relaxed">
+                                    Müsaitlik / Mazeret bildiriminiz {subeGorunenAd} Şube Yönetimine başarıyla iletilmiştir.
+                                </p>
+                                <div className="mt-6 flex justify-center">
+                                    <div className="w-8 h-8 border-4 border-emerald-300 border-t-emerald-700 rounded-full animate-spin"></div>
+                                </div>
+                                <p className="text-[10px] md:text-xs mt-3 text-emerald-600 font-bold tracking-widest">Sisteme Yönlendiriliyorsunuz...</p>
+                            </div>
+                        </div>
+                    ) : !mazeretEkraniAcik ? (
+                        // 🔥 BEKLEME EKRANI (DİĞER KOMİSERLER PAZAR 21:00'A KADAR BURAYI GÖRÜR, SADECE ÖNDER ASLAN TEST BUTONUNU GÖRÜR) 🔥
+                        <div className="flex-1 flex items-center justify-center p-4">
+                            <div className="bg-white border-2 border-slate-200 p-8 md:p-10 rounded-2xl text-center shadow-xl animate-fade-in-up max-w-lg w-full relative overflow-hidden">
+                                <div className="absolute top-0 left-0 w-full h-1.5 bg-blue-600"></div>
+                                <span className="text-6xl md:text-7xl block mb-5 drop-shadow-md">⏳</span>
+                                <h3 className="text-xl md:text-2xl font-black tracking-widest mb-4 text-slate-800 uppercase">MAZERET BİLDİRİM SİSTEMİ</h3>
+
+                                {(() => {
+                                    const now = new Date();
+                                    const day = now.getDay();
+
+                                    const nextSunday = new Date(now);
+                                    if (day !== 0) nextSunday.setDate(now.getDate() + (7 - day));
+
+                                    const hedefCuma = new Date(nextSunday);
+                                    hedefCuma.setDate(nextSunday.getDate() + 5);
+                                    const hedefHafta = haftaNoHesapla(hedefCuma.getTime());
+
+                                    const kapanisGunu = new Date(nextSunday);
+                                    kapanisGunu.setDate(nextSunday.getDate() + (aktifSehir === 'kocaeli' ? 1 : 2));
+
+                                    const kilitGunu = new Date(nextSunday);
+                                    kilitGunu.setDate(nextSunday.getDate() + (aktifSehir === 'kocaeli' ? 2 : 3));
+
+                                    const aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+                                    const pazarStr = `${nextSunday.getDate()} ${aylar[nextSunday.getMonth()]} Pazar`;
+                                    const kapanisStr = `${kapanisGunu.getDate()} ${aylar[kapanisGunu.getMonth()]} ${aktifSehir === 'kocaeli' ? 'Pazartesi' : 'Salı'}`;
+                                    const kilitStr = `${kilitGunu.getDate()} ${aylar[kilitGunu.getMonth()]} ${aktifSehir === 'kocaeli' ? 'Salı' : 'Çarşamba'}`;
+                                    const baskanAdi = aktifSehir === 'kocaeli' ? 'Süleyman Karadaş' : 'Servet Kaya';
+
+                                    return (
+                                        <div className="text-sm md:text-base font-medium text-slate-600 leading-relaxed text-left space-y-4">
+                                            {aktifUzunMazeretHaftalari.length > 0 && (
+                                                <div className="bg-purple-50 border-2 border-purple-300 p-4 rounded-xl text-purple-950">
+                                                    <div className="font-black text-xs tracking-wider uppercase text-purple-800 mb-1">
+                                                        🗓️ KAYITLI UZUN SÜRELİ MAZERETİNİZ AKTİFTİR
+                                                    </div>
+                                                    <p className="text-xs font-bold text-purple-900">
+                                                        {mevcutMazeret?.detaylar?.uzunMod === 'suresiz'
+                                                            ? 'İkinci bir bildirime kadar mazeret kaydınız sistemde işlidir. Pazar akşamları tekrar giriş yapmanıza gerek yoktur.'
+                                                            : `${aktifUzunMazeretHaftalari[0]}. Hafta - ${aktifUzunMazeretHaftalari[aktifUzunMazeretHaftalari.length - 1]}. Hafta arası (${aktifUzunMazeretHaftalari.length} hafta) mazeret kaydınız sistemde işlidir.`}
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            <p className="bg-blue-50 p-4 rounded-xl border border-blue-100 text-blue-900 font-bold text-center">
+                                                {hedefHafta}. Hafta ({getHaftaTarihAraligi(hedefHafta)}) programı için mazeret bildirimi <br />
+                                                <span className="text-lg text-blue-700">{pazarStr} saat 21:00&apos;da</span>
+                                                <br /> aktif olacaktır.
+                                            </p>
+                                            <p>
+                                                Sistem <strong>{kapanisStr} saat 23:59&apos;a kadar</strong> açık kalacaktır. Bu süre içerisinde haftalık veya uzun süreli müsaitlik/mazeret durumunuzu güncelleyebilirsiniz.
+                                            </p>
+                                            <div className="bg-red-50 p-4 rounded-xl border border-red-100 mt-4">
+                                                <h4 className="font-black text-red-800 text-xs tracking-widest uppercase mb-1">⚠️ Önemli Bilgilendirme</h4>
+                                                <p className="text-red-700 text-xs leading-relaxed font-bold">
+                                                    {kilitStr} saat 00:00&apos;dan itibaren sistem otomatik olarak kilitlenecektir. Bu tarihten sonra yaşanacak acil durumlar için Başkan <u>{baskanAdi}</u> ile iletişime geçmeniz gerekecektir.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+
+                                {/* 🧪 SADECE ÖNDER ASLAN (35262735 / SÜPER ADMİN) İÇİN GÖRÜNEN ÖZEL TEST BUTONU */}
+                                {isOnderMazeretTestYetkili && (
+                                    <div className="mt-6 p-4 bg-indigo-950 border-2 border-indigo-500 rounded-xl text-left shadow-lg">
+                                        <div className="text-[10px] font-black text-indigo-300 tracking-widest uppercase mb-1">
+                                            🔒 SADECE ÖNDER ASLAN (SÜPER ADMİN) ÖZEL YETKİSİ
+                                        </div>
+                                        <p className="text-xs text-slate-300 font-medium mb-3">
+                                            Diğer saha komiserleri Pazar 21:00&apos;a kadar bu bekleme ekranını görür. Pazar akşamı açılacak yeni Uzun Süreli Mazeret ekranını şimdi test etmek için aşağıdaki butona dokunun:
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => setOnderMazeretTestAcik(true)}
+                                            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3.5 px-4 rounded-xl text-xs tracking-widest shadow-md transition-all flex items-center justify-center gap-2 border border-indigo-400"
+                                        >
+                                            <span>🧪</span> PAZAR 21:00 EKRANINI ŞİMDİ AÇ VE TEST ET
+                                        </button>
+                                    </div>
+                                )}
+
+                                <button onClick={() => setAktifEkran('dashboard')} className="w-full mt-5 bg-slate-800 hover:bg-slate-900 text-white font-black py-4 rounded-xl shadow-md tracking-widest transition-transform hover:scale-[1.02] flex items-center justify-center gap-2">
+                                    <span>🔙</span> ANA EKRANA DÖN
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 overflow-y-auto">
+                            <div className="bg-white rounded-2xl shadow-sm p-5 md:p-8 border border-slate-200">
+                                {/* ÖNDER ASLAN TEST MODU ÜST BANDI */}
+                                {testModuAktif && (
+                                    <div className="mb-6 bg-indigo-950 text-white p-4 rounded-xl border-2 border-indigo-500 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md">
+                                        <div className="text-left">
+                                            <div className="text-xs font-black text-indigo-300 tracking-widest uppercase">
+                                                🧪 ÖNDER ASLAN TEST &amp; ÖNİZLEME MODU AKTİF
+                                            </div>
+                                            <p className="text-[11px] text-slate-300 font-bold mt-0.5">
+                                                Şu an Pazar 21:00&apos;da tüm saha komiserlerine açılacak olan {aktifHedefHafta}. Hafta ekranını test ediyorsunuz.
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setOnderMazeretTestAcik(false)}
+                                            className="bg-slate-800 hover:bg-slate-700 text-indigo-200 border border-indigo-400/50 px-3.5 py-2 rounded-lg text-[10px] font-black tracking-wider shrink-0"
+                                        >
+                                            ✕ TEST MODUNU KAPAT
+                                        </button>
+                                    </div>
+                                )}
+
+                                {zorunluMazeret && (
+                                    <div className="bg-red-600 text-white p-6 md:p-8 mb-8 rounded-2xl shadow-[0_0_30px_rgba(220,38,38,0.6)] border-4 border-red-800 text-center animate-pulse relative overflow-hidden">
+                                        <div className="absolute -top-10 -right-10 text-9xl opacity-20">🚨</div>
+                                        <span className="text-6xl md:text-7xl block mb-4 drop-shadow-lg">🛑</span>
+                                        <h2 className="text-2xl md:text-4xl font-black tracking-widest uppercase mb-3 drop-shadow-md">SİSTEM KİLİTLİ!</h2>
+                                        <h3 className="text-lg md:text-xl font-bold tracking-wider text-red-200 mb-4">GÖREV İÇİN MAZERET BİLDİRİMİ ZORUNLUDUR</h3>
+                                        <div className="bg-red-900/50 p-4 rounded-xl border border-red-500/50">
+                                            <p className="font-bold text-sm md:text-base leading-relaxed text-white mb-2">
+                                                Sisteme giriş yapabilmek ve görev kartlarınızı görebilmek için önümüzdeki haftanın müsaitlik/mazeret durumunu bildirmeniz <u>mecburidir.</u>
+                                            </p>
+                                            <p className="text-[11px] md:text-xs font-bold text-red-300 tracking-widest uppercase">
+                                                (Ameliyat, sağlık raporu veya uzun süreli şehir/yurt dışı durumunuz varsa aşağıdaki &quot;Uzun Süreli / Çoklu Hafta Mazereti&quot; seçeneğini kullanarak her hafta giriş yapma zorunluluğundan muaf olabilirsiniz.)
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="text-center md:text-left border-b border-slate-100 pb-4 mb-6">
+                                    <h2 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight">MÜSAİTLİK VE MAZERET BİLDİRİMİ</h2>
+                                    <p className="text-sm md:text-base font-bold text-slate-500 mt-2">
+                                        Önümüzdeki <span className="text-blue-700 font-black">{aktifHedefHafta}. Hafta ({getHaftaTarihAraligi(aktifHedefHafta)})</span> veya uzun süreli dönem için görev alma durumunuzu belirtiniz.
+                                    </p>
+                                </div>
+
+                                {/* OKUMA (ÖZET) MODU */}
+                                {mevcutMazeret && !mazeretDuzenleModu ? (
+                                    <div className="animate-fade-in-up">
+                                        <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-6 md:p-8 text-center shadow-inner mb-6 relative overflow-hidden">
+                                            <div className={`absolute top-0 left-0 w-full h-1.5 ${mevcutMazeret.detaylar?.mod === 'uzun_sureli' ? 'bg-purple-600' : 'bg-blue-500'}`}></div>
+                                            <span className="text-5xl block mb-4">{mevcutMazeret.detaylar?.mod === 'uzun_sureli' ? '🗓️' : '📋'}</span>
+                                            <h3 className="text-lg font-black text-slate-800 uppercase tracking-widest mb-4">KAYITLI BİLDİRİMİNİZ</h3>
+
+                                            {mevcutMazeret.detaylar?.mod === 'uzun_sureli' && (
+                                                <div className="flex flex-col items-center gap-3">
+                                                    <div className="inline-block bg-purple-100 text-purple-900 font-black text-sm md:text-base px-5 py-3 rounded-xl border-2 border-purple-300 shadow-sm">
+                                                        {mevcutMazeret.detaylar?.uzunMod === 'suresiz'
+                                                            ? '🛑 İKİNCİ BİR BİLDİRİME KADAR MAZERETLİ'
+                                                            : `🗓️ ÇOKLU HAFTA MAZERETLİ (${aktifUzunMazeretHaftalari.length || mevcutMazeret.detaylar?.toplamHafta || 1} HAFTA)`}
+                                                    </div>
+                                                    <span className="bg-slate-800 text-amber-300 text-xs font-black px-3.5 py-1.5 rounded-lg">
+                                                        {uzunMazeretNedenEtiketi(mevcutMazeret.detaylar?.neden)}
+                                                    </span>
+
+                                                    {mevcutMazeret.detaylar?.uzunMod !== 'suresiz' && aktifUzunMazeretHaftalari.length > 0 && (
+                                                        <div className="w-full max-w-md bg-white border border-purple-200 rounded-xl p-3 text-left mt-1 max-h-44 overflow-y-auto">
+                                                            <div className="text-[10px] font-black text-purple-700 uppercase tracking-wider mb-1.5">
+                                                                KAPSANAN MAZERETLİ HAFTALARINIZ:
+                                                            </div>
+                                                            <div className="space-y-1">
+                                                                {aktifUzunMazeretHaftalari.map((hNo) => (
+                                                                    <div key={`ozet-h-${hNo}`} className="text-xs font-bold text-slate-700 flex items-center justify-between border-b border-slate-100 pb-1 last:border-b-0">
+                                                                        <span className="font-black text-purple-900">{hNo}. HAFTA</span>
+                                                                        <span className="text-[11px] text-slate-500">{getHaftaTarihAraligi(hNo)}</span>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    <p className="text-xs text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-xl max-w-md">
+                                                        ✓ Bu dönem boyunca her hafta tekrar sisteme girme zorunluluğunuz yoktur. Erken iyileşme veya dönüş durumunda aşağıdaki yeşil butonla göreve dönebilirsiniz.
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            {mevcutMazeret.detaylar?.mod === 'yok' && (
+                                                <div className="inline-block bg-red-100 text-red-800 font-black text-lg px-6 py-3 rounded-xl border border-red-200 shadow-sm">
+                                                    ⛔ SADECE BU HAFTA ({aktifHedefHafta}. HAFTA) MAZERETLİ
+                                                </div>
+                                            )}
+
+                                            {mevcutMazeret.detaylar?.mod === 'full' && (
+                                                <div className="flex flex-col items-center gap-2">
+                                                    <div className="inline-block bg-blue-100 text-blue-800 font-black text-lg px-6 py-3 rounded-xl border border-blue-200 shadow-sm">
+                                                        ✅ TÜM HAFTA MÜSAİT ({aktifHedefHafta}. HAFTA)
+                                                    </div>
+                                                    <div className="flex gap-2 mt-2">
+                                                        {mevcutMazeret.detaylar.genelMerkez && <span className="bg-slate-800 text-white text-xs font-bold px-3 py-1 rounded">MERKEZ</span>}
+                                                        {mevcutMazeret.detaylar.genelDeplasman && <span className="bg-slate-800 text-white text-xs font-bold px-3 py-1 rounded">DEPLASMAN</span>}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {mevcutMazeret.detaylar?.mod === 'secmeli' && (
+                                                <div className="flex flex-col items-center gap-3">
+                                                    <div className="inline-block bg-amber-100 text-amber-800 font-black text-lg px-6 py-3 rounded-xl border border-amber-200 shadow-sm">
+                                                        📅 KISMİ (SEÇMELİ) MÜSAİT ({aktifHedefHafta}. HAFTA)
+                                                    </div>
+                                                    <p className="text-xs text-slate-500 font-bold max-w-sm mx-auto">Sadece seçtiğiniz gün ve saat dilimlerinde görev alacaksınız.</p>
+                                                </div>
+                                            )}
+
+                                            {mevcutMazeret.aciklama && (
+                                                <div className="mt-6 bg-white border border-slate-200 p-4 rounded-lg text-left shadow-sm">
+                                                    <span className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Mazeret / Sistem Notunuz:</span>
+                                                    <p className="text-sm font-medium text-slate-700 italic">&quot;{mevcutMazeret.aciklama}&quot;</p>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {mevcutMazeret.detaylar?.mod === 'uzun_sureli' && (
+                                            <button
+                                                type="button"
+                                                disabled={mazeretKaydediliyor}
+                                                onClick={uzunSureliMazeretiSonlandir}
+                                                className="w-full mb-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-4 px-5 rounded-xl shadow-md tracking-wider transition-all flex items-center justify-center gap-2 text-xs md:text-sm"
+                                            >
+                                                <span className="text-lg">🟢</span> GÖREVE DÖNÜYORUM (UZUN SÜRELİ MAZERETİMİ SONLANDIR)
+                                            </button>
+                                        )}
+
+                                        <div className="flex flex-col sm:flex-row gap-4">
+                                            <button onClick={mazeretiGuncellemeyeBasla} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-xl shadow-md tracking-widest transition-transform hover:-translate-y-0.5 flex items-center justify-center gap-2 text-sm">
+                                                <span className="text-xl">✏️</span> BİLGİLERİMİ / HAFTALARI GÜNCELLE
+                                            </button>
+                                            <button onClick={mazeretiSifirla} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-black py-4 rounded-xl shadow-sm tracking-widest transition-colors flex items-center justify-center gap-2 text-sm border border-slate-300">
+                                                <span className="text-xl">🔄</span> FORMU SIFIRLA
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    /* DÜZENLEME MODU VEYA İLK GİRİŞ */
+                                    <div className="animate-fade-in-down">
+                                        <div className="space-y-3.5 mb-7">
+                                            <button
+                                                type="button"
+                                                onClick={() => { setMazeretTipi('yok'); setKompleYokum(true); }}
+                                                className={`w-full p-5 rounded-xl border-2 font-black text-left tracking-wide transition-all ${mazeretTipi === 'yok' ? 'border-red-500 bg-red-50 text-red-900 shadow-sm' : 'border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}
+                                            >
+                                                <span className="text-xl mr-2">⛔</span> BU HAFTA MAZERETLİYİM (SADECE {aktifHedefHafta}. HAFTA GÖREV İSTEMİYORUM)
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => { setMazeretTipi('full'); setKompleYokum(false); }}
+                                                className={`w-full p-5 rounded-xl border-2 font-black text-left tracking-wide transition-all ${mazeretTipi === 'full' ? 'border-blue-500 bg-blue-50 text-blue-900 shadow-sm' : 'border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}
+                                            >
+                                                <span className="text-xl mr-2">✅</span> TÜM HAFTA MÜSAİTİM (MERKEZ / DEPLASMAN UYAR)
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => { setMazeretTipi('secmeli'); setKompleYokum(false); }}
+                                                className={`w-full p-5 rounded-xl border-2 font-black text-left tracking-wide transition-all ${mazeretTipi === 'secmeli' ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm' : 'border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}
+                                            >
+                                                <span className="text-xl mr-2">📅</span> SADECE SEÇTİĞİM GÜNLER VE SAATLER MÜSAİTİM
+                                            </button>
+
+                                            {/* 🔥 YENİ 4. SEÇENEK: UZUN SÜRELİ / ÇOKLU HAFTA MAZERETİ 🔥 */}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMazeretTipi('uzun_sureli');
+                                                    setKompleYokum(true);
+                                                    if (seciliUzunHaftalar.length === 0) {
+                                                        setSeciliUzunHaftalar([aktifHedefHafta, aktifHedefHafta + 1, aktifHedefHafta + 2, aktifHedefHafta + 3]);
+                                                    }
+                                                }}
+                                                className={`w-full p-5 rounded-xl border-2 font-black text-left tracking-wide transition-all ${
+                                                    mazeretTipi === 'uzun_sureli'
+                                                        ? 'border-purple-600 bg-purple-50 text-purple-950 shadow-md ring-2 ring-purple-300'
+                                                        : 'border-purple-200 bg-purple-50/30 text-purple-900 hover:border-purple-400 hover:bg-purple-50/70'
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div>
+                                                        <span className="text-xl mr-2">🗓️</span>
+                                                        <span>UZUN SÜRELİ / ÇOKLU HAFTA MAZERETİ</span>
+                                                        <span className="block text-[11px] font-bold text-purple-700 mt-1">
+                                                            Sağlık / Ameliyat, Yurt Dışı, Seyahat veya İkinci Bir Bildirime Kadar Görev Alamama Durumu
+                                                        </span>
+                                                    </div>
+                                                    <span className="bg-purple-700 text-white text-[9px] font-black px-2.5 py-1 rounded-full shrink-0">
+                                                        YENİ
+                                                    </span>
+                                                </div>
+                                            </button>
+                                        </div>
+
+                                        {mazeretTipi === 'full' && (
+                                            <div className="bg-blue-50 p-6 rounded-xl mb-8 border border-blue-200 animate-fade-in-down shadow-sm">
+                                                <h4 className="font-black text-blue-900 mb-4 text-sm tracking-widest">HANGİ BÖLGELERDE GÖREV ALABİLİRSİNİZ?</h4>
+                                                <div className="flex gap-6">
+                                                    <label className="flex items-center gap-3 cursor-pointer">
+                                                        <input type="checkbox" checked={genelMerkez} onChange={(e: any) => setGenelMerkez(e.target.checked)} className="w-6 h-6 text-blue-600 rounded focus:ring-blue-500 cursor-pointer" />
+                                                        <span className="font-bold text-slate-800 text-base">MERKEZ</span>
+                                                    </label>
+                                                    <label className="flex items-center gap-3 cursor-pointer">
+                                                        <input type="checkbox" checked={genelDeplasman} onChange={(e: any) => setGenelDeplasman(e.target.checked)} className="w-6 h-6 text-blue-600 rounded focus:ring-blue-500 cursor-pointer" />
+                                                        <span className="font-bold text-slate-800 text-base">DEPLASMAN</span>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {mazeretTipi === 'secmeli' && (
+                                            <div className="mb-8 animate-fade-in-down space-y-3">
+                                                <h4 className="font-black text-slate-700 mb-4 text-sm tracking-widest px-2">MÜSAİT OLDUĞUNUZ GÜNLERİ SEÇİNİZ</h4>
+                                                {renderGunSatiri('cuma', `${getGunTarihi(aktifHedefHafta, 0)} CUMA`)}
+                                                {renderGunSatiri('cumartesi', `${getGunTarihi(aktifHedefHafta, 1)} CUMARTESİ`)}
+                                                {renderGunSatiri('pazar', `${getGunTarihi(aktifHedefHafta, 2)} PAZAR`)}
+                                                {renderGunSatiri('pazartesi', `${getGunTarihi(aktifHedefHafta, 3)} PAZARTESİ`)}
+                                                {renderGunSatiri('sali', `${getGunTarihi(aktifHedefHafta, 4)} SALI`)}
+                                                {renderGunSatiri('carsamba', `${getGunTarihi(aktifHedefHafta, 5)} ÇARŞAMBA`)}
+                                                {renderGunSatiri('persembe', `${getGunTarihi(aktifHedefHafta, 6)} PERŞEMBE`)}
+                                            </div>
+                                        )}
+
+                                        {/* 🔥 UZUN SÜRELİ / ÇOKLU HAFTA DETAY PANELİ 🔥 */}
+                                        {mazeretTipi === 'uzun_sureli' && (
+                                            <div className="mb-8 bg-slate-950 text-white rounded-2xl p-4 md:p-6 border-2 border-purple-500 shadow-xl space-y-6 animate-fade-in-down">
+                                                {/* 1. MAZERET NEDENİ */}
+                                                <div>
+                                                    <label className="block text-[11px] font-black text-purple-300 tracking-widest uppercase mb-2.5">
+                                                        1. UZUN SÜRELİ MAZERET NEDENİNİZİ SEÇİNİZ
+                                                    </label>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                        {[
+                                                            { id: 'saglik', label: '🏥 SAĞLIK / AMELİYAT / RAPOR' },
+                                                            { id: 'sehir_disi', label: '✈️ ŞEHİR DIŞI / YURT DIŞI / SEYAHAT' },
+                                                            { id: 'is_gorev', label: '💼 İŞ / RESMİ GÖREV' },
+                                                            { id: 'diger', label: '📌 DİĞER UZUN SÜRELİ MAZERET' }
+                                                        ].map((n) => (
+                                                            <button
+                                                                key={n.id}
+                                                                type="button"
+                                                                onClick={() => setUzunMazeretNedeni(n.id as any)}
+                                                                className={`py-3.5 px-3.5 rounded-xl font-black text-xs text-left border-2 transition-all ${
+                                                                    uzunMazeretNedeni === n.id
+                                                                        ? 'bg-purple-600 border-purple-300 text-white shadow-md'
+                                                                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                                                                }`}
+                                                            >
+                                                                {n.label}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                {/* 2. SÜRE TİPİ SEÇİMİ */}
+                                                <div>
+                                                    <label className="block text-[11px] font-black text-purple-300 tracking-widest uppercase mb-2.5">
+                                                        2. MAZERET SÜRESİNİ BELİRLEYİNİZ
+                                                    </label>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setUzunMazeretModu('hafta_secimli')}
+                                                            className={`p-4 rounded-xl border-2 text-left transition-all ${
+                                                                uzunMazeretModu === 'hafta_secimli'
+                                                                    ? 'bg-blue-600 border-blue-300 text-white shadow-md'
+                                                                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                                            }`}
+                                                        >
+                                                            <div className="font-black text-xs md:text-sm">📅 HAFTA &amp; TARİH SEÇEREK</div>
+                                                            <div className="text-[10px] font-bold opacity-85 mt-1">
+                                                                Hangi haftalarda görev alamayacağınızı tarih aralıklarıyla işaretleyin.
+                                                            </div>
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setUzunMazeretModu('suresiz')}
+                                                            className={`p-4 rounded-xl border-2 text-left transition-all ${
+                                                                uzunMazeretModu === 'suresiz'
+                                                                    ? 'bg-red-600 border-red-300 text-white shadow-md'
+                                                                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                                            }`}
+                                                        >
+                                                            <div className="font-black text-xs md:text-sm">🛑 İKİNCİ BİR BİLDİRİME KADAR</div>
+                                                            <div className="text-[10px] font-bold opacity-85 mt-1">
+                                                                Dönüş tarihiniz belirsizse seçin; siz sonlandırana kadar görev yazılmaz.
+                                                            </div>
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {/* HAFTA SEÇİMLİ LİSTE VEYA SÜRESİZ BİLGİ KUTUSU */}
+                                                {uzunMazeretModu === 'hafta_secimli' ? (
+                                                    <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+                                                            <span className="text-[11px] font-black text-amber-300">
+                                                                HIZLI SÜRE SEÇİMİ ({seciliUzunHaftalar.filter((h) => h >= aktifHedefHafta).length} Hafta Seçili):
+                                                            </span>
+                                                            <div className="flex flex-wrap gap-1.5">
+                                                                {[
+                                                                    { adet: 2, etiket: '2 Hafta' },
+                                                                    { adet: 4, etiket: '1 Ay (4 Hafta)' },
+                                                                    { adet: 8, etiket: '2 Ay (8 Hafta)' },
+                                                                    { adet: 12, etiket: '3 Ay (12 Hafta)' }
+                                                                ].map((kisa) => (
+                                                                    <button
+                                                                        key={`kisa-${kisa.adet}`}
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            setSeciliUzunHaftalar(
+                                                                                Array.from({ length: kisa.adet }, (_, idx) => aktifHedefHafta + idx)
+                                                                            )
+                                                                        }
+                                                                        className="bg-slate-800 hover:bg-purple-600 text-white text-[10px] font-black px-2.5 py-1.5 rounded-lg border border-slate-700 transition-colors"
+                                                                    >
+                                                                        {kisa.etiket}
+                                                                    </button>
+                                                                ))}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSeciliUzunHaftalar([])}
+                                                                    className="bg-red-950 hover:bg-red-800 text-red-300 text-[10px] font-black px-2.5 py-1.5 rounded-lg border border-red-900"
+                                                                >
+                                                                    Temizle
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1 custom-scrollbar">
+                                                            {gelecek16Hafta.map((hNo) => {
+                                                                const seciliMi = seciliUzunHaftalar.includes(hNo);
+                                                                return (
+                                                                    <button
+                                                                        key={`uh-${hNo}`}
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setSeciliUzunHaftalar((prev) =>
+                                                                                prev.includes(hNo)
+                                                                                    ? prev.filter((x) => x !== hNo)
+                                                                                    : [...prev, hNo].sort((a, b) => a - b)
+                                                                            );
+                                                                        }}
+                                                                        className={`p-3 rounded-xl border-2 text-left flex items-center justify-between gap-2 transition-all ${
+                                                                            seciliMi
+                                                                                ? 'bg-purple-950/90 border-purple-400 text-white shadow'
+                                                                                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                                                                        }`}
+                                                                    >
+                                                                        <div className="min-w-0">
+                                                                            <div className={`text-xs font-black ${seciliMi ? 'text-purple-200' : 'text-slate-300'}`}>
+                                                                                {hNo}. HAFTA PROGRAMI
+                                                                            </div>
+                                                                            <div className="text-[11px] font-bold truncate mt-0.5 text-slate-400">
+                                                                                {getHaftaTarihAraligi(hNo)}
+                                                                            </div>
+                                                                        </div>
+                                                                        <span
+                                                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black shrink-0 ${
+                                                                                seciliMi
+                                                                                    ? 'bg-purple-500 text-white'
+                                                                                    : 'bg-slate-800 text-slate-500'
+                                                                            }`}
+                                                                        >
+                                                                            {seciliMi ? '✓ YOKUM' : 'SEÇ'}
+                                                                        </span>
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="bg-red-950/50 border border-red-500/60 rounded-xl p-4 text-xs leading-relaxed text-red-100 font-bold">
+                                                        🛑 <strong>İKİNCİ BİR BİLDİRİME KADAR GÖREV ALAMAMA MODU SEÇİLDİ:</strong>
+                                                        <br />
+                                                        <span className="text-slate-200 font-medium block mt-1">
+                                                            {aktifHedefHafta}. Hafta ({getHaftaTarihAraligi(aktifHedefHafta)}) itibarıyla sezon boyunca otomatik mazeretli sayılacaksınız. Pazar akşamları sisteme girme zorunluluğunuz olmayacaktır. Sağlığınız veya durumunuz düzeldiğinde bu ekrandan tek tuşla mazeretinizi sonlandırıp tekrar görev alabilirsiniz.
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <div className="mb-8">
+                                            <label className="block text-xs font-black text-slate-600 tracking-widest mb-2">
+                                                {mazeretTipi === 'uzun_sureli'
+                                                    ? 'MAZERET AÇIKLAMASI (UZUN SÜRELİ BİLDİRİMDE ZORUNLUDUR *)'
+                                                    : 'SİSTEM NOTU (OPSİYONEL)'}
+                                            </label>
+                                            <textarea
+                                                value={mazeretNotu}
+                                                onChange={(e: any) => setMazeretNotu(e.target.value)}
+                                                className={`w-full p-4 border-2 rounded-xl focus:outline-none min-h-[115px] font-medium text-sm text-slate-800 transition-colors ${
+                                                    mazeretTipi === 'uzun_sureli' && mazeretNotu.trim().length < 3
+                                                        ? 'border-purple-400 bg-purple-50/40 focus:border-purple-600'
+                                                        : 'border-slate-200 bg-slate-50 focus:border-blue-500'
+                                                }`}
+                                                placeholder={
+                                                    mazeretTipi === 'uzun_sureli'
+                                                        ? 'Şube Yönetimine bilgi için mazeretinizi kısaca belirtiniz (Örn: Diz ameliyatı nedeniyle istirahatliyim / Yurt dışında olacağım)...'
+                                                        : 'Varsa şube yönetimine iletmek istediğiniz özel bir not...'
+                                                }
+                                            ></textarea>
+                                        </div>
+
+                                        <div className="flex gap-3">
+                                            {mevcutMazeret && (
+                                                <button onClick={() => setMazeretDuzenleModu(false)} className="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-black py-5 rounded-xl shadow-sm tracking-widest transition-colors text-xs border border-slate-300">
+                                                    İPTAL
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={mazeretKaydet}
+                                                disabled={mazeretKaydediliyor || (!mazeretTipi && !kompleYokum)}
+                                                className={`${mevcutMazeret ? 'w-2/3' : 'w-full'} bg-slate-800 hover:bg-slate-900 disabled:opacity-50 disabled:hover:bg-slate-800 text-white font-black py-5 rounded-xl shadow-md tracking-widest transition-transform hover:-translate-y-0.5 flex items-center justify-center gap-2`}
+                                            >
+                                                {mazeretKaydediliyor ? '⚙️ İŞLENİYOR...' : (mevcutMazeret ? '💾 GÜNCELLE' : '🚀 BİLDİRİMİ GÖNDER')}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </main>
+            );
             ekranIcerigi = (
                 <main className="min-h-screen bg-slate-100 flex flex-col font-sans">
                     {renderOrtakHeader(!zorunluMazeret)}

@@ -733,6 +733,7 @@ useEffect(() => {
   const [kategoriBekleyenAcik, setKategoriBekleyenAcik] = useState(true)
   const [kategoriIptalAcik, setKategoriIptalAcik] = useState(false)
   const [kategoriMazeretAcik, setKategoriMazeretAcik] = useState(false) 
+  const [seciliAdminMazeretHafta, setSeciliAdminMazeretHafta] = useState<number | null>(null) 
   const [kategoriSicilAcik, setKategoriSicilAcik] = useState(false) 
   const [seciliSicilKomiserId, setSeciliSicilKomiserId] = useState<string>('') 
 
@@ -1208,8 +1209,8 @@ useEffect(() => {
       const { data: komiserlerData } = await komiserQuery;
       if (komiserlerData) setTumKomiserler(komiserlerData || []);
 
-      // Sadece gelecek haftanın mazeretlerini çek (eski haftaları boşuna indirme)
-      let mazeretQuery = supabase.from('mazeretler').select('*').eq('hafta_no', enYakinHaftaNo + 1);
+     // Gelecek haftaların ve uzun süreli mazeretlerin tamamını çek
+      let mazeretQuery = supabase.from('mazeretler').select('*').gte('hafta_no', enYakinHaftaNo + 1);
       if (!isVIP) mazeretQuery = mazeretQuery.eq('sehir', sehirKalkan);
       const { data: mazeretData } = await mazeretQuery;
       if (mazeretData) setTumMazeretler(mazeretData || []);
@@ -1259,7 +1260,7 @@ useEffect(() => {
       // 2. Yalnızca mazeret günlerinde (Pazar-Pazartesi-Salı) veya sekme açıksa gelecek hafta mazeretlerini kontrol et
       const gun = new Date().getDay();
       if (kategoriMazeretAcikRef.current || gun === 0 || gun === 1 || gun === 2) {
-        let mazeretQuery = supabase.from('mazeretler').select('*').eq('hafta_no', enYakinHaftaNo + 1);
+        let mazeretQuery = supabase.from('mazeretler').select('*').gte('hafta_no', enYakinHaftaNo + 1);
         if (!isVIP) mazeretQuery = mazeretQuery.eq('sehir', sehirKalkan);
         const { data: mazeretData } = await mazeretQuery;
         if (mazeretData) setTumMazeretler(mazeretData || []);
@@ -2123,11 +2124,22 @@ useEffect(() => {
               let durumText = "";
               let detayText = "";
 
-              if (m.detaylar?.mod === 'yok' || m.komple_yok) {
+              if (m.detaylar?.mod === 'uzun_sureli') {
+                  const nedenMap: Record<string, string> = {
+                      saglik: 'SAĞLIK / AMELİYAT',
+                      sehir_disi: 'ŞEHİR DIŞI / SEYAHAT',
+                      is_gorev: 'İŞ / RESMİ GÖREV',
+                      diger: 'UZUN SÜRELİ MAZERET'
+                  };
+                  const nedenAd = nedenMap[m.detaylar?.neden] || 'UZUN SÜRELİ';
+                  durumText = m.detaylar?.uzunMod === 'suresiz' ? "İKİNCİ BİLDİRİME KADAR YOK" : "UZUN SÜRELİ MAZERETLİ";
+                  detayText = m.detaylar?.uzunMod === 'suresiz'
+                      ? `${nedenAd} (İkinci Bildirime Kadar)`
+                      : `${nedenAd} (${m.detaylar?.baslangicHafta || hedefHaftaNo}. - ${m.detaylar?.bitisHafta || hedefHaftaNo}. Hafta)`;
+              } else if (m.detaylar?.mod === 'yok' || m.komple_yok) {
                   durumText = "TÜM HAFTA MAZERETLİ";
                   detayText = "Görev İstemiyor";
-              } else if (m.detaylar?.mod === 'full') {
-                  durumText = "TÜM HAFTA MÜSAİT";
+              } else if (m.detaylar?.mod === 'full') {                  durumText = "TÜM HAFTA MÜSAİT";
                   const merkez = m.detaylar.genelMerkez ? "Merkez" : "";
                   const dep = m.detaylar.genelDeplasman ? "Deplasman" : "";
                   detayText = [merkez, dep].filter(Boolean).join(" & ");
@@ -3513,8 +3525,8 @@ const [macSilArama, setMacSilArama] = useState('')
   const bekleyenMaclar = gosterilenMaclar.filter(m => !m.tebellug_edildi && !m.skor_girildi && m.mac_durumu !== 'iptal_edildi' && m.komiser_id && m.komiser_id !== 'null')
   const atanmayanMaclar = gosterilenMaclar.filter(m => (!m.komiser_id || m.komiser_id === 'null' || m.komiser_id === '') && m.mac_durumu !== 'iptal_edildi');
   
-  const gelecekHaftaNo = globalAktifHaftaNo + 1;
-  const gelecekHaftaMazeretleri = (tumMazeretler || []).filter(m => m.hafta_no === gelecekHaftaNo).map(m => {
+  const gelecekHaftaNo = seciliAdminMazeretHafta !== null ? seciliAdminMazeretHafta : (globalAktifHaftaNo + 1);
+  const gelecekHaftaMazeretleri = (tumMazeretler || []).filter(m => Number(m.hafta_no) === Number(gelecekHaftaNo)).map(m => {
       const komiserData = tumKomiserler.find(k => String(k.komiser_id) === String(m.komiser_id));
       return { ...m, isim: komiserData ? komiserData.ad_soyad : 'Bilinmeyen Komiser' };
   });
@@ -5321,8 +5333,27 @@ const [macSilArama, setMacSilArama] = useState('')
                         
                         {kategoriMazeretAcik && (
                             <div className="mt-4 pt-4 border-t border-slate-700 animate-fade-in-down relative z-10">
-                                <div className="flex justify-end gap-3 mb-4 border-b border-slate-700 pb-4">
-                                    {/* 🔥 ZAMAN MAKİNESİ KESKİN NİŞANCISI: 25 Ekim 21:00 (UTC 18:00) Öncesini Vurur 🔥 */}
+                                <div className="flex flex-wrap gap-1.5 mb-3">
+                                    {[1, 2, 3, 4, 5, 6].map((offset) => {
+                                        const hNo = globalAktifHaftaNo + offset;
+                                        const buHaftaSayi = (tumMazeretler || []).filter((x: any) => Number(x.hafta_no) === hNo).length;
+                                        return (
+                                            <button
+                                                key={`adm-mh-${hNo}`}
+                                                type="button"
+                                                onClick={() => setSeciliAdminMazeretHafta(hNo)}
+                                                className={`px-3 py-1.5 rounded-lg text-[11px] font-black border transition-colors ${
+                                                    gelecekHaftaNo === hNo
+                                                        ? 'bg-purple-600 text-white border-purple-400 shadow'
+                                                        : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                                                }`}
+                                            >
+                                                {hNo}. HAFTA ({buHaftaSayi})
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="flex flex-wrap justify-end gap-3 mb-4 border-b border-slate-700 pb-4">
                                     <button 
                                         onClick={async () => {
                                             if(!window.confirm(`DİKKAT: Sadece bugün (25 Ekim) saat 21:00'dan ÖNCE sızmış eski kayıtlar silinecek. 21:00'dan sonra giren gerçek kayıtlar GÜVENDE KALACAK. Onaylıyor musunuz?`)) return;
@@ -5331,7 +5362,7 @@ const [macSilArama, setMacSilArama] = useState('')
                                                     .delete()
                                                     .eq('hafta_no', gelecekHaftaNo)
                                                     .eq('sehir', aktifAdmin?.sehir || 'izmir')
-                                                    .lt('created_at', '2026-10-25T18:00:00Z'); // 18:00 UTC = 21:00 Türkiye Saati
+                                                    .lt('created_at', '2026-10-25T18:00:00Z');
                                                 
                                                 if (error) throw error;
                                                 alert(`✅ Temizlik Başarılı! Sadece bugün 21:00'dan sonra bildirenler kaldı.`);
@@ -5348,13 +5379,19 @@ const [macSilArama, setMacSilArama] = useState('')
                                 </div>
                                 <div className="space-y-4 max-h-[600px] overflow-y-auto custom-scrollbar pr-2">
                                     {gelecekHaftaMazeretleri.length === 0 ? (
-                                        <div className="text-center text-slate-500 font-bold py-6 bg-slate-900 rounded-lg border border-slate-700">Gelecek hafta için henüz mazeret bildiren yok.</div>
+                                        <div className="text-center text-slate-500 font-bold py-6 bg-slate-900 rounded-lg border border-slate-700">Seçili hafta için henüz mazeret bildiren yok.</div>
                                     ) : (
                                         gelecekHaftaMazeretleri.map((m: any, i: number) => {
                                             let durumSinif = "border-slate-700 bg-slate-900";
                                             let durumIkon = "❓";
                                             let durumText = "KISMİ MÜSAİT";
-                                                                                        if (m.detaylar?.mod === 'yok' || m.komple_yok) { 
+                                            if (m.detaylar?.mod === 'uzun_sureli') {
+                                                durumSinif = "border-purple-600/60 bg-purple-950/30";
+                                                durumIkon = m.detaylar?.neden === 'saglik' ? "🏥" : (m.detaylar?.neden === 'sehir_disi' ? "✈️" : "🗓️");
+                                                durumText = m.detaylar?.uzunMod === 'suresiz'
+                                                    ? "İKİNCİ BİLDİRİME KADAR YOK"
+                                                    : `UZUN SÜRELİ (${m.detaylar?.baslangicHafta || gelecekHaftaNo}-${m.detaylar?.bitisHafta || gelecekHaftaNo}. HAFTA)`;
+                                            } else if (m.detaylar?.mod === 'yok' || m.komple_yok) { 
                                                 durumSinif = "border-red-900/50 bg-red-950/20"; 
                                                 durumIkon = "⛔"; 
                                                 durumText = "GÖREV İSTEMİYOR"; 
