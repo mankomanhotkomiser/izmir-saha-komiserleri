@@ -5423,6 +5423,46 @@ const [macSilArama, setMacSilArama] = useState('')
                                                     </div>
 
                                                     <div className="space-y-3">
+                                                        {m.detaylar?.mod === 'uzun_sureli' && (
+                                                            <div className="bg-purple-950/50 border border-purple-500/50 rounded-xl p-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                                                                <div className="space-y-1">
+                                                                    <div className="text-xs font-black text-purple-200 uppercase tracking-wider">
+                                                                        {m.detaylar?.neden === 'saglik'
+                                                                            ? '🏥 SAĞLIK / AMELİYAT / RAPORLU'
+                                                                            : m.detaylar?.neden === 'sehir_disi'
+                                                                            ? '✈️ ŞEHİR DIŞI / YURT DIŞI / SEYAHAT'
+                                                                            : m.detaylar?.neden === 'is_gorev'
+                                                                            ? '💼 İŞ / RESMİ GÖREV'
+                                                                            : '📌 UZUN SÜRELİ MAZERET'}
+                                                                    </div>
+                                                                    <div className="text-[11px] font-bold text-slate-300">
+                                                                        {m.detaylar?.uzunMod === 'suresiz'
+                                                                            ? '🛑 İkinci bir bildirime kadar görev alamayacak'
+                                                                            : `🗓️ Kapsam: ${m.detaylar?.baslangicHafta || gelecekHaftaNo}. Hafta - ${m.detaylar?.bitisHafta || gelecekHaftaNo}. Hafta arası (${m.detaylar?.toplamHafta || 1} Hafta)`}
+                                                                    </div>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={async () => {
+                                                                        if (!window.confirm(`${m.isim} isimli komiserin ${gelecekHaftaNo}. Hafta ve sonrasındaki uzun süreli mazeret kaydını kaldırmak istiyor musunuz?`)) return;
+                                                                        const { error } = await supabase
+                                                                            .from('mazeretler')
+                                                                            .delete()
+                                                                            .eq('komiser_id', m.komiser_id)
+                                                                            .gte('hafta_no', gelecekHaftaNo);
+                                                                        if (!error) {
+                                                                            setTumMazeretler((prev) => prev.filter((x: any) => !(String(x.komiser_id) === String(m.komiser_id) && Number(x.hafta_no) >= Number(gelecekHaftaNo))));
+                                                                            alert('✅ Komiserin uzun süreli mazereti kaldırıldı.');
+                                                                        } else {
+                                                                            alert('Hata: ' + error.message);
+                                                                        }
+                                                                    }}
+                                                                    className="bg-red-900/70 hover:bg-red-700 text-white text-[10px] font-black px-3 py-2 rounded-lg border border-red-500/60 shrink-0 tracking-wider"
+                                                                >
+                                                                    🗑️ MAZERETİ KALDIR
+                                                                </button>
+                                                            </div>
+                                                        )}
                                                         {m.detaylar?.mod === 'full' && (
                                                             <div className="flex flex-wrap gap-2">
                                                                 {m.detaylar?.genelMerkez && <span className="bg-emerald-900/80 text-emerald-300 text-xs font-bold px-3 py-1.5 rounded shadow-sm">📍 MERKEZ MÜSAİT</span>}
