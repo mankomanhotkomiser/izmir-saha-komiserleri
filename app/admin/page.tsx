@@ -3439,9 +3439,76 @@ const [macSilArama, setMacSilArama] = useState('')
   // 🔥 DÜZELTME: Sadece geçmiş haftalar arşivdir. Gelecek haftalar tam erişime açıktır! 🔥
   const isArsiv = goruntulenenHafta !== null && goruntulenenHafta < globalAktifHaftaNo;
 
+  // 🔥 SADECE BU HAFTA VE GELECEK HAFTALAR İÇİN GİZLİ İHRAÇ RADARI (GEÇMİŞ HAFTALARA ASLA DOKUNMAZ!) 🔥
+  const aktifHaftaSiniri = haftaNoHesapla(Date.now());
+
+  const gizliDisiplinVarMi = (m: any): boolean => {
+      if (!m || m.olay_durumu !== 'olaysiz') return false;
+
+      // Geçmiş haftalardaki maçlara kesinlikle dokunma (Sadece içinde bulunduğumuz hafta ve ilerisi)
+      const macHaftaNo = m.tarih ? haftaNoHesapla(cumaBul(m.tarih)) : 0;
+      if (macHaftaNo < aktifHaftaSiniri) return false;
+
+      const d = parseDetay(m.tff_rapor_detaylari);
+      const evVar = Array.isArray(d?.ihrac_ev) && d.ihrac_ev.some((x: any) => x && (String(x.forma || '').trim() || String(x.isim || '').trim() || String(x.lisans || '').trim()));
+      const misVar = Array.isArray(d?.ihrac_mis) && d.ihrac_mis.some((x: any) => x && (String(x.forma || '').trim() || String(x.isim || '').trim() || String(x.lisans || '').trim()));
+      if (evVar || misVar) return true;
+
+      const birlesikMetin = [
+          m.rapor_notu || '',
+          d?.tff_not || '',
+          ...(Array.isArray(d?.ek_raporlar) ? d.ek_raporlar.map((ek: any) => ek?.text || '') : [])
+      ].join(' ');
+
+      let norm = turkceBuyukHarf(birlesikMetin)
+          .replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G')
+          .replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C')
+          .replace(/\s+/g, ' ').trim();
+      if (norm.length < 4) return false;
+
+      norm = norm
+          .replace(/(?:HERHANGI\s+BIR\s+)?(?:OLAY|IHRAC|KIRMIZI\s*KART|SARI\s*KART|KART|SORUN|TASKINLIK|KAVGA)(?:\s+(?:VE|VEYA|YADA|ILE)\s+(?:OLAY|IHRAC|KIRMIZI\s*KART|KART|SORUN|TASKINLIK|KAVGA))*\s+(?:YOKTUR|YOK|OLMADI|OLMAMISTIR|YASANMADI|YASANMAMISTIR|CIKMADI|CIKMAMISTIR|GORULMEDI|GORULMEMISTIR|GOSTERILMEDI|GOSTERILMEMISTIR|BULUNMAMAKTADIR)/g, ' ')
+          .replace(/(?:IHRAC|KIRMIZI\s*KART|OLAY)\s+(?:OLMADAN|OLMAKSIZIN|YASANMADAN)/g, ' ');
+
+      return [
+          /\bIHRAC\b/, /\bIHRACI\b/, /\bKIRMIZI\s*KART/, /\bDIREKT\s*KIRMIZI/,
+          /(?:\b2\s*\.|\bIKINCI|\bCIFT)\s*SARI/,
+          /\bSARIDAN\s*(?:IHRAC|ATIL|OYUN\s*DISI|KIRMIZI)/,
+          /\bSARI\s*KARTTAN\s*(?:IHRAC|ATIL|OYUN\s*DISI|KIRMIZI)/,
+          /\bOYUNDAN\s*ATIL/, /\bOYUN\s*DISI\s*(?:KAL|BIRAK|EDIL|OL)/,
+          /\bTRIBUNE\s*GONDER/, /\bSAHA\s*DISINA\s*(?:GONDER|CIKAR|ATIL)/
+      ].some((rx) => rx.test(norm));
+  };
+
+  // Sadece BU HAFTA ve İLERİSİNDE yanlışlıkla "olaysiz" girilmiş ihraçlı maçları "teknik_olay" olarak düzelt
+  useEffect(() => {
+      if (!girisYapildi || !Array.isArray(sezonlukMaclar) || sezonlukMaclar.length === 0) return;
+      const yanlisOlaysizIdler = sezonlukMaclar
+          .filter((m: any) => m.skor_girildi && m.mac_durumu !== 'iptal_edildi' && m.olay_durumu === 'olaysiz' && gizliDisiplinVarMi(m))
+          .map((m: any) => m.id);
+
+      if (yanlisOlaysizIdler.length === 0) return;
+
+      (async () => {
+          const { error } = await supabase.from('musabakalar').update({ olay_durumu: 'teknik_olay' }).in('id', yanlisOlaysizIdler);
+          if (!error) {
+              const idSet = new Set(yanlisOlaysizIdler);
+              setSezonlukMaclar((prev) => prev.map((m) => idSet.has(m.id) ? { ...m, olay_durumu: 'teknik_olay' } : m));
+              setHaftalikGruplar((prev) => {
+                  const yeni: Record<number, any[]> = {};
+                  Object.keys(prev).forEach((h) => {
+                      yeni[Number(h)] = (prev[Number(h)] || []).map((m) => idSet.has(m.id) ? { ...m, olay_durumu: 'teknik_olay' } : m);
+                  });
+                  return yeni;
+              });
+          }
+      })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [girisYapildi, sezonlukMaclar.length]);
+
   const emniyetlikMaclar = gosterilenMaclar.filter(m => m.skor_girildi && m.olay_durumu === 'emniyetlik_olay' && m.mac_durumu !== 'iptal_edildi')
-  const teknikMaclar = gosterilenMaclar.filter(m => m.skor_girildi && (m.olay_durumu === 'teknik_olay' || m.olay_durumu === 'hava_muhalefeti' || m.olay_durumu === 'saha_sorunu') && m.mac_durumu !== 'iptal_edildi')
-  const olaysizMaclar = gosterilenMaclar.filter(m => m.skor_girildi && m.olay_durumu === 'olaysiz' && m.mac_durumu !== 'iptal_edildi')
+  const teknikMaclar = gosterilenMaclar.filter(m => m.skor_girildi && (m.olay_durumu === 'teknik_olay' || m.olay_durumu === 'hava_muhalefeti' || m.olay_durumu === 'saha_sorunu' || gizliDisiplinVarMi(m)) && m.mac_durumu !== 'iptal_edildi')
+  const olaysizMaclar = gosterilenMaclar.filter(m => m.skor_girildi && m.olay_durumu === 'olaysiz' && !gizliDisiplinVarMi(m) && m.mac_durumu !== 'iptal_edildi')
   const iptalEdilenMaclar = gosterilenMaclar.filter(m => m.mac_durumu === 'iptal_edildi')
   const bekleyenMaclar = gosterilenMaclar.filter(m => !m.tebellug_edildi && !m.skor_girildi && m.mac_durumu !== 'iptal_edildi' && m.komiser_id && m.komiser_id !== 'null')
   const atanmayanMaclar = gosterilenMaclar.filter(m => (!m.komiser_id || m.komiser_id === 'null' || m.komiser_id === '') && m.mac_durumu !== 'iptal_edildi');
