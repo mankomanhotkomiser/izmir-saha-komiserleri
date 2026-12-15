@@ -3072,16 +3072,19 @@ const [kucukHeader, setKucukHeader] = useState(false);
   const [mazeretTipi, setMazeretTipi] = useState<'yok' | 'full' | 'secmeli' | 'uzun_sureli' | null>(null)
 
   // 🔥 UZUN SÜRELİ / ÇOKLU HAFTA MAZERET & ÖNDER ASLAN ÖZEL TEST HAFIZASI 🔥
-  const [onderMazeretTestAcik, setOnderMazeretTestAcik] = useState(false)
+  const [onderMazeretTestAcik, setOnderMazeretTestAcik] = useState(true)
   const [uzunMazeretModu, setUzunMazeretModu] = useState<'hafta_secimli' | 'suresiz'>('hafta_secimli')
   const [seciliUzunHaftalar, setSeciliUzunHaftalar] = useState<number[]>([])
   const [uzunMazeretNedeni, setUzunMazeretNedeni] = useState<'saglik' | 'sehir_disi' | 'is_gorev' | 'diger'>('saglik')
   const [aktifUzunMazeretHaftalari, setAktifUzunMazeretHaftalari] = useState<number[]>([])
 
+  const temizKomiserSicil = String(seciliKomiser?.komiser_id || '').replace(/\s+/g, '');
+  const temizKomiserIsim = turkceBuyukHarf(seciliKomiser?.ad_soyad || '');
   const isOnderMazeretTestYetkili =
-      String(seciliKomiser?.komiser_id) === 'mankoman' ||
-      String(seciliKomiser?.komiser_id).startsWith('admin') ||
-      String(seciliKomiser?.komiser_id).includes('35262735');
+      temizKomiserSicil === 'mankoman' ||
+      temizKomiserSicil.startsWith('admin') ||
+      temizKomiserSicil.includes('35262735') ||
+      temizKomiserIsim.includes('ÖNDER ASLAN');
 
   const mazeretHedefHaftaHesapla = (sehirKodu: string, aktifHafta: number) => {
       if (isMazeretWindowOpen(sehirKodu)) {
