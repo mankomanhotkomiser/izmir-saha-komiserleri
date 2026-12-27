@@ -2936,16 +2936,51 @@ const GonderimAnimasyonModal = ({
                     {canliDurumNotu}
                 </div>
 
-                {/* WHATSAPP REHBER KUTUSU + KOPYALA BUTONU + TAMAM BUTONU */}
+                {/* WHATSAPP REHBER KUTUSU + CANLI MESAJ BALONU ÖNİZLEMESİ + KOPYALA & TAMAM BUTONU */}
                 {tamamMi && (
                     <div className="mt-3.5 space-y-2.5">
                         {durum.whatsappMetni && (
                             <div className="bg-slate-950/90 border border-slate-700 rounded-2xl p-3.5 text-left">
                                 {durum.whatsappRehberNotu && (
-                                    <p className="text-[11px] font-bold text-amber-200 leading-relaxed mb-3">
+                                    <p className="text-[11px] font-bold text-amber-200 leading-relaxed mb-2.5">
                                         {durum.whatsappRehberNotu}
                                     </p>
                                 )}
+
+                                {/* WHATSAPP GRUBU CANLI ÖNİZLEME ALANI */}
+                                <div className="mb-3">
+                                    <div className="flex items-center justify-between mb-1.5 px-0.5">
+                                        <span className="text-[10px] font-black tracking-wider text-emerald-400 uppercase">
+                                            💬 WHATSAPP GRUBU ÖNİZLEMESİ
+                                        </span>
+                                        {wpKopyalandi && (
+                                            <span className="text-[10px] font-black text-emerald-300 bg-emerald-950 border border-emerald-600 px-2 py-0.5 rounded-full">
+                                                ✓ Kopyalandı
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="text-[10px] text-slate-300 font-semibold mb-2 px-0.5">
+                                        Bunu kopyalayıp gönderdiğinizde WhatsApp grubunda aynen bu şekilde çıkacaktır:
+                                    </p>
+
+                                    {/* Orijinal WhatsApp Sohbet Arka Planı ve Yeşil Gönderilen Mesaj Balonu */}
+                                    <div className="bg-[#efeae2] rounded-xl p-2.5 border border-slate-600/80 shadow-inner">
+                                        <div className="bg-[#d9fdd3] text-[#111b21] rounded-lg rounded-tr-none px-3 py-2 shadow-sm ml-auto max-w-[96%] border border-[#c3ebb9] relative">
+                                            <div className="whitespace-pre-line text-[11.5px] leading-[1.45] font-sans font-medium select-text pr-1">
+                                                {durum.whatsappMetni}
+                                            </div>
+                                            <div className="flex items-center justify-end gap-1 mt-1 -mb-0.5">
+                                                <span className="text-[9.5px] text-[#667781] font-medium">
+                                                    {new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
+                                                </span>
+                                                <span className="text-[11px] font-black text-[#53bdeb] leading-none tracking-tighter">
+                                                    ✓✓
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <button
                                     type="button"
                                     onClick={whatsappMetniniKopyala}
