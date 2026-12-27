@@ -2875,8 +2875,9 @@ const GonderimAnimasyonModal = ({
 // 🪪 2027-2028 VİZE YENİLEME (EK-2) VE EVRAKLARIM MODÜLÜ
 // SADECE: SERVET KAYA (35262701), SELÇUK SEZER (35262702), ÖNDER ASLAN (35262735)
 // ============================================================================
-const vizeEvrakYetkiliMi = (komiser: any): boolean => {
+const vizeEvrakYetkiliMi = (komiser: any, herkeseAcik: boolean = false): boolean => {
     if (!komiser) return false;
+    if (herkeseAcik) return true;
     const temizSicil = String(komiser.komiser_id || '').replace(/\s+/g, '').toLowerCase();
     const temizAd = aramaNormalize(komiser.ad_soyad || '');
     if (
@@ -3863,6 +3864,25 @@ const EvraklarimVizeStudyosu = ({
 export default function Home() {
     // --- 🔥 TUSOM AKILLI ŞEHİR RADARI (HİBRİT BEYİN) 🔥 ---
   const [aktifSehir, setAktifSehir] = useState('');
+  const [vizeHerkeseAcik, setVizeHerkeseAcik] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    const vizeDurumunuKontrolEt = async () => {
+      try {
+        const { data } = await supabase
+          .from('komiser_vize_evraklari')
+          .select('form_verileri')
+          .eq('komiser_id', '__VIZE_SISTEM_AYARI__')
+          .maybeSingle();
+        if (isMounted && data?.form_verileri) {
+          setVizeHerkeseAcik(Boolean(data.form_verileri.tum_komiserlere_acik));
+        }
+      } catch (e) {}
+    };
+    vizeDurumunuKontrolEt();
+    return () => { isMounted = false; };
+  }, [aktifSehir]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -8298,8 +8318,8 @@ const [kucukHeader, setKucukHeader] = useState(false);
                         {/* 🔥 GÜNCELLENEN BORDRO BUTONU (DOLAR SİLİNDİ, EN ALTA ALINDI) 🔥 */}
                         <button onClick={() => setAktifEkran('bordrolarim')} className="w-full flex items-center justify-between p-5 md:p-6 rounded-2xl shadow-sm bg-slate-800 border-2 border-slate-700 hover:bg-slate-900 transition-all transform hover:scale-[1.01] group overflow-hidden relative"><div className="text-left relative z-10"><h4 className="font-black text-lg md:text-xl text-white tracking-wide">BORDROLARIM</h4><p className="text-xs md:text-sm mt-1 text-slate-400 font-medium">Aylık görev dökümleriniz ve hakediş listeleriniz.</p></div></button>
 
-                        {/* 🔥 SADECE SERVET KAYA (35262701), SELÇUK SEZER (35262702) VE ÖNDER ASLAN (35262735) İÇİN GÖRÜNEN EVRAKLARIM BUTONU 🔥 */}
-                        {vizeEvrakYetkiliMi(seciliKomiser) && (
+                        {/* 🔥 EVRAKLARIM BUTONU (ADMİN ONAYLI HERKESE AÇIK VEYA 3 PİLOT SİCİL) 🔥 */}
+                        {vizeEvrakYetkiliMi(seciliKomiser, vizeHerkeseAcik) && (
                             <button
                                 onClick={() => setAktifEkran('evraklarim')}
                                 className="w-full mt-4 flex items-center justify-between p-5 md:p-6 rounded-2xl shadow-md bg-slate-900 border-2 border-cyan-500/70 hover:bg-slate-950 transition-all transform hover:scale-[1.01] group overflow-hidden relative"
@@ -8318,7 +8338,7 @@ const [kucukHeader, setKucukHeader] = useState(false);
                     </div>
                 </main>
             );
-        } else if (gercekAktifEkran === 'evraklarim' && vizeEvrakYetkiliMi(seciliKomiser)) {
+        } else if (gercekAktifEkran === 'evraklarim' && vizeEvrakYetkiliMi(seciliKomiser, vizeHerkeseAcik)) {
             ekranIcerigi = (
                 <EvraklarimVizeStudyosu
                     seciliKomiser={seciliKomiser}

@@ -842,7 +842,13 @@ const AdminVizeEvrakMerkeziModal = ({
     const [kayitlar, setKayitlar] = useState<any[]>([]);
     const [yukleniyor, setYukleniyor] = useState(false);
     const [arama, setArama] = useState('');
+    const [durumFiltre, setDurumFiltre] = useState<'tumu' | 'tamam' | 'eksik'>('tumu');
     const [seciliOnizleme, setSeciliOnizleme] = useState<any | null>(null);
+
+    // 🔥 TÜM KOMİSERLERE AÇMA / KAPATMA ONAY MEKANİZMASI 🔥
+    const [herkeseAcik, setHerkeseAcik] = useState(false);
+    const [onayPenceresiTipi, setOnayPenceresiTipi] = useState<'ac' | 'kapat' | null>(null);
+    const [ayarGuncelleniyor, setAyarGuncelleniyor] = useState(false);
 
     const verileriGetir = async () => {
         setYukleniyor(true);
@@ -851,16 +857,62 @@ const AdminVizeEvrakMerkeziModal = ({
             const kayitliSehir = (typeof window !== 'undefined' ? localStorage.getItem('aktifSehir') : '') || aktifAdmin?.sehir || 'izmir';
             const isVIP = kayitliAdminKodu === 'mankoman' || aktifAdmin?.admin_kodu === 'mankoman';
 
+            const { data: ayarData } = await supabase
+                .from('komiser_vize_evraklari')
+                .select('form_verileri')
+                .eq('komiser_id', '__VIZE_SISTEM_AYARI__')
+                .maybeSingle();
+
+            if (ayarData?.form_verileri) {
+                setHerkeseAcik(Boolean(ayarData.form_verileri.tum_komiserlere_acik));
+            } else {
+                setHerkeseAcik(false);
+            }
+
             let q = supabase.from('komiser_vize_evraklari').select('*').order('updated_at', { ascending: false });
             if (!isVIP) q = q.eq('sehir', kayitliSehir);
             const { data, error } = await q;
             if (!error && Array.isArray(data)) {
-                setKayitlar(data);
+                setKayitlar(data.filter((r: any) => !String(r?.komiser_id || '').startsWith('__')));
             }
         } catch (e) {
             console.error(e);
         } finally {
             setYukleniyor(false);
+        }
+    };
+
+    const vizeGenelErisimDegistir = async (yeniDurum: boolean) => {
+        setAyarGuncelleniyor(true);
+        try {
+            const { error } = await supabase
+                .from('komiser_vize_evraklari')
+                .upsert(
+                    {
+                        komiser_id: '__VIZE_SISTEM_AYARI__',
+                        ad_soyad: 'SİSTEM GENEL VİZE AYARI',
+                        sehir: aktifAdmin?.sehir || 'izmir',
+                        sezon: '2027-2028',
+                        form_verileri: {
+                            tum_komiserlere_acik: yeniDurum,
+                            guncelleyen_admin: aktifAdmin?.admin_kodu || 'admin',
+                            guncelleme_zamani: new Date().toISOString()
+                        },
+                        updated_at: new Date().toISOString()
+                    },
+                    { onConflict: 'komiser_id' }
+                );
+
+            if (error) {
+                alert('❌ Ayar güncellenirken hata oluştu: ' + error.message);
+            } else {
+                setHerkeseAcik(yeniDurum);
+                setOnayPenceresiTipi(null);
+            }
+        } catch (err: any) {
+            alert('Bağlantı hatası: ' + err?.message);
+        } finally {
+            setAyarGuncelleniyor(false);
         }
     };
 
@@ -871,16 +923,19 @@ const AdminVizeEvrakMerkeziModal = ({
 
     if (!acik) return null;
 
-    // Pilot yetkili 3 komiseri (Servet Kaya, Selçuk Sezer, Önder Aslan) henüz göndermemiş olsalar bile listede hazır göster
     const pilotSiciller = ['35262701', '35262702', '35262735'];
     const pilotAdlar = ['SERVET KAYA', 'SELCUK SEZER', 'ONDER ASLAN'];
 
     const birlesikListe: any[] = [...kayitlar];
     (tumKomiserler || []).forEach((k: any) => {
         const temizSicil = String(k?.komiser_id || '').replace(/\s+/g, '');
+        if (!temizSicil) return;
         const temizAd = asciiAnahtarYap(k?.ad_soyad || '');
         const pilotMu = pilotSiciller.includes(temizSicil) || pilotAdlar.includes(temizAd);
-        if (!pilotMu) return;
+
+        // Sistem herkese açıksa tüm şube komiserlerini listele; kapalıysa sadece 3 pilotu (ve varsa kayıt gönderenleri) listele
+        if (!herkeseAcik && !pilotMu) return;
+
         const zatenVar = birlesikListe.some(
             (x) => String(x?.komiser_id || '').replace(/\s+/g, '') === temizSicil
         );
@@ -899,8 +954,23 @@ const AdminVizeEvrakMerkeziModal = ({
         }
     });
 
+    const evrakiTamMi = (item: any) =>
+        Boolean(item?.form_verileri?.tc_no && item?.vesikalik_url && item?.adli_sicil_url && item?.saglik_raporu_url);
+
+    birlesikListe.sort((a, b) => {
+        const aYukledi = Boolean(a?.updated_at) ? 1 : 0;
+        const bYukledi = Boolean(b?.updated_at) ? 1 : 0;
+        if (aYukledi !== bYukledi) return bYukledi - aYukledi;
+        return String(a?.ad_soyad || '').localeCompare(String(b?.ad_soyad || ''), 'tr-TR');
+    });
+
+    const tamSayisi = birlesikListe.filter(evrakiTamMi).length;
+    const eksikSayisi = birlesikListe.length - tamSayisi;
+
     const aranan = asciiAnahtarYap(arama);
     const suzulmus = birlesikListe.filter((item) => {
+        if (durumFiltre === 'tamam' && !evrakiTamMi(item)) return false;
+        if (durumFiltre === 'eksik' && evrakiTamMi(item)) return false;
         if (!aranan) return true;
         return (
             asciiAnahtarYap(item.ad_soyad || '').includes(aranan) ||
@@ -910,21 +980,90 @@ const AdminVizeEvrakMerkeziModal = ({
 
     return (
         <div className="fixed inset-0 bg-black/85 z-[130] flex items-center justify-center p-3 md:p-5 backdrop-blur-sm tff-no-print">
+            {/* 🔥 EMİN MİSİNİZ? ÖZEL ONAY PENCERESİ 🔥 */}
+            {onayPenceresiTipi && (
+                <div className="fixed inset-0 z-[180] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-slate-900 border-2 border-amber-400 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center space-y-4">
+                        <div className="text-5xl">{onayPenceresiTipi === 'ac' ? '⚠️' : '🔒'}</div>
+                        <h3 className="text-lg md:text-xl font-black text-white tracking-wider uppercase">
+                            EMİN MİSİNİZ?
+                        </h3>
+                        <p className="text-xs md:text-sm text-slate-200 font-bold leading-relaxed">
+                            {onayPenceresiTipi === 'ac'
+                                ? 'Şu andan itibaren "Evraklarım (2027-2028 Vize Yenileme)" bölümü tüm saha komiserlerine açılacaktır. Onaylıyor musunuz?'
+                                : 'Şu andan itibaren "Evraklarım" bölümü genel görünümden kapatılıp yalnızca 3 pilot komisere (Servet Kaya, Selçuk Sezer, Önder Aslan) açık hale getirilecektir. Onaylıyor musunuz?'}
+                        </p>
+                        <div className="flex gap-3 pt-2">
+                            <button
+                                type="button"
+                                disabled={ayarGuncelleniyor}
+                                onClick={() => setOnayPenceresiTipi(null)}
+                                className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 font-black py-3.5 rounded-xl text-xs tracking-widest"
+                            >
+                                İPTAL
+                            </button>
+                            <button
+                                type="button"
+                                disabled={ayarGuncelleniyor}
+                                onClick={() => vizeGenelErisimDegistir(onayPenceresiTipi === 'ac')}
+                                className={`flex-1 text-white font-black py-3.5 rounded-xl text-xs tracking-widest shadow-lg ${
+                                    onayPenceresiTipi === 'ac'
+                                        ? 'bg-emerald-600 hover:bg-emerald-500 border border-emerald-400'
+                                        : 'bg-amber-600 hover:bg-amber-500 border border-amber-400'
+                                }`}
+                            >
+                                {ayarGuncelleniyor ? '⚙️ İŞLENİYOR...' : '✅ ONAYLA'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <div className="bg-slate-900 border-2 border-cyan-500 rounded-2xl w-full max-w-6xl max-h-[94vh] overflow-hidden flex flex-col shadow-2xl">
-                <div className="bg-cyan-950/60 p-4 border-b border-cyan-500/40 flex justify-between items-center gap-3 shrink-0">
+                <div className="bg-cyan-950/60 p-4 border-b border-cyan-500/40 flex flex-wrap justify-between items-center gap-3 shrink-0">
                     <div>
-                        <h2 className="text-sm md:text-xl font-black text-cyan-300 tracking-widest uppercase flex items-center gap-2">
-                            <span>🪪</span> 2027-2028 KOMİSER VİZE (EK-2) VE EVRAK MERKEZİ
-                        </h2>
-                        <p className="text-[11px] text-slate-300 font-bold mt-0.5">
-                            Pilot Yetkililer: Servet Kaya (35262701) • Selçuk Sezer (35262702) • Önder Aslan (35262735)
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-sm md:text-xl font-black text-cyan-300 tracking-widest uppercase flex items-center gap-2">
+                                <span>🪪</span> 2027-2028 KOMİSER VİZE (EK-2) VE EVRAK MERKEZİ
+                            </h2>
+                            <span
+                                className={`text-[10px] font-black px-2.5 py-1 rounded-full border ${
+                                    herkeseAcik
+                                        ? 'bg-emerald-950 text-emerald-300 border-emerald-500'
+                                        : 'bg-amber-950 text-amber-300 border-amber-500'
+                                }`}
+                            >
+                                {herkeseAcik ? '🟢 TÜM KOMİSERLERE AÇIK' : '🔒 SADECE 3 PİLOT KOMİSERE AÇIK'}
+                            </span>
+                        </div>
+                        <p className="text-[11px] text-slate-300 font-bold mt-1">
+                            {herkeseAcik
+                                ? `Tüm Şube Saha Komiserleri Aktif • Evrakı Tam Olan: ${tamSayisi} / ${birlesikListe.length}`
+                                : 'Pilot Yetkililer: Servet Kaya (35262701) • Selçuk Sezer (35262702) • Önder Aslan (35262735)'}
                         </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {herkeseAcik ? (
+                            <button
+                                type="button"
+                                onClick={() => setOnayPenceresiTipi('kapat')}
+                                className="bg-amber-600 hover:bg-amber-500 text-white border border-amber-400 px-3.5 py-2 rounded-xl text-xs font-black tracking-wider shadow"
+                            >
+                                🔒 SADECE PİLOTLARA KAPAT
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => setOnayPenceresiTipi('ac')}
+                                className="bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400 px-3.5 py-2 rounded-xl text-xs font-black tracking-wider shadow animate-pulse"
+                            >
+                                🔓 TÜM KOMİSERLERE AÇ
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={verileriGetir}
-                            className="bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-600 px-3 py-2 rounded-lg text-xs font-black"
+                            className="bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-600 px-3 py-2 rounded-xl text-xs font-black"
                         >
                             🔄 YENİLE
                         </button>
@@ -938,16 +1077,36 @@ const AdminVizeEvrakMerkeziModal = ({
                     </div>
                 </div>
 
-                <div className="p-4 bg-slate-950 border-b border-slate-800 flex flex-col sm:flex-row gap-3 justify-between items-center shrink-0">
+                <div className="p-4 bg-slate-950 border-b border-slate-800 flex flex-col md:flex-row gap-3 justify-between items-center shrink-0">
                     <input
                         type="text"
                         value={arama}
                         onChange={(e) => setArama(e.target.value)}
                         placeholder="Komiser adı veya sicil numarası ile filtrele..."
-                        className="w-full sm:max-w-md bg-slate-900 border border-slate-700 focus:border-cyan-500 rounded-xl px-4 py-2.5 text-xs font-bold text-white outline-none"
+                        className="w-full md:max-w-sm bg-slate-900 border border-slate-700 focus:border-cyan-500 rounded-xl px-4 py-2.5 text-xs font-bold text-white outline-none"
                     />
-                    <div className="text-xs font-black text-cyan-400">
-                        TOPLAM KAYITLI VİZE DOSYASI: {kayitlar.length}
+                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+                        <button
+                            type="button"
+                            onClick={() => setDurumFiltre('tumu')}
+                            className={`px-3 py-2 rounded-lg text-[11px] font-black border ${durumFiltre === 'tumu' ? 'bg-cyan-600 text-white border-cyan-400' : 'bg-slate-900 text-slate-400 border-slate-700'}`}
+                        >
+                            TÜMÜ ({birlesikListe.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setDurumFiltre('tamam')}
+                            className={`px-3 py-2 rounded-lg text-[11px] font-black border ${durumFiltre === 'tamam' ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-slate-900 text-emerald-400 border-slate-700'}`}
+                        >
+                            ✓ EVRAKI TAM ({tamSayisi})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setDurumFiltre('eksik')}
+                            className={`px-3 py-2 rounded-lg text-[11px] font-black border ${durumFiltre === 'eksik' ? 'bg-amber-600 text-white border-amber-400' : 'bg-slate-900 text-amber-400 border-slate-700'}`}
+                        >
+                            ⏳ EKSİK / BEKLEYEN ({eksikSayisi})
+                        </button>
                     </div>
                 </div>
 
