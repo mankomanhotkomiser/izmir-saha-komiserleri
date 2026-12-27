@@ -17,7 +17,7 @@ const GELISIM_SOL_LOGO = "https://upload.wikimedia.org/wikipedia/tr/0/0a/TFF_log
 const GELISIM_SAG_LOGO = "https://upload.wikimedia.org/wikipedia/tr/0/0a/TFF_logo.png?utm_source=tr.wikipedia.org&utm_campaign=index&utm_content=original"; 
 const DERNEK_LOGO = "https://upload.wikimedia.org/wikipedia/tr/0/0a/TFF_logo.png?utm_source=tr.wikipedia.org&utm_campaign=index&utm_content=original"; 
 
-type EkranTuru = 'giris' | 'dashboard' | 'gorevKartlari' | 'skorRapor' | 'mazeretBildir' | 'bultenArama' | 'istatistiklerim' | 'bordrolarim';
+type EkranTuru = 'giris' | 'dashboard' | 'gorevKartlari' | 'skorRapor' | 'mazeretBildir' | 'bultenArama' | 'istatistiklerim' | 'bordrolarim' | 'evraklarim';
 
 // 🔥 ACIKMAZSIZ TÜRKÇE ÇEVİRMEN MOTORU 🔥
 const turkceBuyukHarf = (metin: any) => {
@@ -2868,6 +2868,995 @@ const GonderimAnimasyonModal = ({
             </div>
         </div>,
         document.body
+    );
+};
+
+// ============================================================================
+// 🪪 2027-2028 VİZE YENİLEME (EK-2) VE EVRAKLARIM MODÜLÜ
+// SADECE: SERVET KAYA (35262701), SELÇUK SEZER (35262702), ÖNDER ASLAN (35262735)
+// ============================================================================
+const vizeEvrakYetkiliMi = (komiser: any): boolean => {
+    if (!komiser) return false;
+    const temizSicil = String(komiser.komiser_id || '').replace(/\s+/g, '').toLowerCase();
+    const temizAd = aramaNormalize(komiser.ad_soyad || '');
+    if (
+        temizSicil === '35262735' ||
+        temizSicil === '35262702' ||
+        temizSicil === '35262701' ||
+        temizSicil === 'mankoman' ||
+        temizSicil.startsWith('admin')
+    ) {
+        return true;
+    }
+    return (
+        temizAd === 'ONDER ASLAN' ||
+        temizAd === 'SELCUK SEZER' ||
+        temizAd === 'SERVET KAYA'
+    );
+};
+
+const ek2VizeFormuYazdir = (veri: {
+    sezon: string;
+    ad_soyad: string;
+    tc_no: string;
+    dogum_yeri_tarihi: string;
+    baslama_tarihi: string;
+    is_adresi: string;
+    telefon_fax: string;
+    cep_tlf: string;
+    email: string;
+    basvuru_tarihi: string;
+    vesikalik_url: string;
+}) => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        alert("Lütfen tarayıcınızın 'Açılır Pencere' (Pop-up) engelleyicisini kapatın.");
+        return;
+    }
+
+    const esc = (s: any) =>
+        String(s ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+
+    const sezonStr = veri.sezon || '2027-2028';
+    const onayYili = sezonStr.split('-')[0] || '2027';
+
+    const doc = printWindow.document;
+    doc.write(`<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=794, initial-scale=1">
+<title>EK2_Vize_Formu_${esc(veri.ad_soyad)}</title>
+<style>
+  @page { size: A4 portrait; margin: 0mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 210mm;
+    height: 297mm;
+    background: #ffffff;
+    color: #000000;
+    font-family: Calibri, Arial, Helvetica, sans-serif;
+  }
+  .a4-dis-sayfa {
+    width: 210mm;
+    height: 295mm;
+    padding: 9mm 11mm;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  /* SADECE A4 DIŞ ÇERÇEVESİ VAR — İÇTEKİ KALIN ÇERÇEVE TAMAMEN KALDIRILDI */
+  .a4-dis-cerceve {
+    width: 100%;
+    height: 100%;
+    border: 1.6px solid #000000;
+    padding: 9mm 13mm 10mm 13mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #ffffff;
+  }
+  .ust-baslik {
+    text-align: center;
+    margin-bottom: 4mm;
+  }
+  .ust-baslik img {
+    height: 60px;
+    width: auto;
+    display: block;
+    margin: 0 auto 8px auto;
+  }
+  .ust-baslik h1 {
+    margin: 0;
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+  }
+  .bilgi-ve-foto {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: 2mm;
+  }
+  .bilgi-tablosu {
+    flex: 1;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .bilgi-tablosu td {
+    padding: 3.5px 2px;
+    vertical-align: bottom;
+    line-height: 1.3;
+  }
+  .bilgi-etiket {
+    width: 175px;
+    font-weight: 800;
+  }
+  .bilgi-iki-nokta {
+    width: 12px;
+    text-align: center;
+    font-weight: 800;
+  }
+  .bilgi-deger {
+    font-weight: 800;
+    word-break: break-word;
+  }
+  .mail-satiri {
+    color: #1d4ed8;
+    text-decoration: underline;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-top: 2px;
+    display: inline-block;
+  }
+  .vesikalik-kutu {
+    width: 35mm;
+    height: 45mm;
+    border: 1px solid #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #f8fafc;
+  }
+  .vesikalik-kutu img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .vesikalik-bos {
+    font-size: 10px;
+    font-weight: 700;
+    color: #94a3b8;
+    text-align: center;
+    padding: 6px;
+  }
+  .beyan-blok {
+    margin-top: 4mm;
+    font-size: 12.2px;
+    font-weight: 800;
+    line-height: 1.55;
+  }
+  .beyan-paragraf {
+    text-indent: 24px;
+    margin: 0 0 10px 0;
+  }
+  .komiser-imza-satiri {
+    display: flex;
+    justify-content: flex-end;
+    padding-right: 18mm;
+    margin-top: 3mm;
+  }
+  .komiser-imza-kutu {
+    text-align: center;
+    min-width: 190px;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.35;
+  }
+  .islak-imza-bosluk {
+    height: 18mm;
+  }
+  .uygundur-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 800;
+    margin-top: 2mm;
+  }
+  .uygundur-imza-bosluk {
+    height: 17mm;
+  }
+  .alt-onay-blok {
+    margin-top: 4mm;
+    font-size: 12.2px;
+    font-weight: 800;
+    line-height: 1.55;
+  }
+  .noktali-kimlik {
+    text-indent: 24px;
+    margin: 0;
+  }
+  .bolge-muduru-kutu {
+    text-align: center;
+    margin-top: 3mm;
+    font-size: 12.2px;
+    font-weight: 800;
+    line-height: 1.45;
+  }
+  .bolge-imza-bosluk {
+    height: 16mm;
+  }
+</style>
+</head>
+<body>
+  <div class="a4-dis-sayfa">
+    <div class="a4-dis-cerceve">
+      <div>
+        <div class="ust-baslik">
+          <img src="${esc(AMATOR_MERKEZ_LOGO)}" crossorigin="anonymous" alt="TFF Logo" />
+          <h1>FUTBOL SAHA KOMİSERİ VİZE FORMU &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(EK-2)</h1>
+        </div>
+
+        <div class="bilgi-ve-foto">
+          <div>
+            <table class="bilgi-tablosu">
+              <tr>
+                <td class="bilgi-etiket">ADI SOYADI</td>
+                <td class="bilgi-iki-nokta">:</td>
+                <td class="bilgi-deger">${esc(veri.ad_soyad)}</td>
+              </tr>
+              <tr>
+                <td class="bilgi-etiket">TC NO</td>
+                <td class="bilgi-iki-nokta">:</td>
+                <td class="bilgi-deger">${esc(veri.tc_no)}</td>
+              </tr>
+              <tr>
+                <td class="bilgi-etiket">DOĞUM YERİ ve TARİHİ</td>
+                <td class="bilgi-iki-nokta">:</td>
+                <td class="bilgi-deger">${esc(veri.dogum_yeri_tarihi)}</td>
+              </tr>
+              <tr>
+                <td class="bilgi-etiket">SAHA KOMİSERİ GÖREVİNE<br/>BAŞLAMA TARİHİ</td>
+                <td class="bilgi-iki-nokta">:</td>
+                <td class="bilgi-deger">${esc(veri.baslama_tarihi)}</td>
+              </tr>
+              <tr>
+                <td class="bilgi-etiket">İŞ ADRESİ</td>
+                <td class="bilgi-iki-nokta">:</td>
+                <td class="bilgi-deger">${esc(veri.is_adresi)}</td>
+              </tr>
+              <tr><td colspan="3" style="height:8px;"></td></tr>
+              <tr>
+                <td class="bilgi-etiket">TELEFON ve FAX</td>
+                <td class="bilgi-iki-nokta">:</td>
+                <td class="bilgi-deger">${esc(veri.telefon_fax)}</td>
+              </tr>
+              <tr>
+                <td class="bilgi-etiket">CEP TLF. Ve MAİL</td>
+                <td class="bilgi-iki-nokta">:</td>
+                <td class="bilgi-deger">${esc(veri.cep_tlf)}</td>
+              </tr>
+            </table>
+            ${veri.email ? `<span class="mail-satiri">${esc(veri.email)}</span>` : ''}
+          </div>
+
+          <div class="vesikalik-kutu">
+            ${veri.vesikalik_url
+                ? `<img src="${esc(veri.vesikalik_url)}" crossorigin="anonymous" alt="Vesikalık" />`
+                : `<div class="vesikalik-bos">VESİKALIK<br/>FOTOĞRAF</div>`}
+          </div>
+        </div>
+
+        <div class="beyan-blok">
+          <p class="beyan-paragraf">
+            FUTBOL MÜSABAKALARINDA SAHA KOMİSERLERİ GÖREVİ YAPMAMIN SAĞLIK<br/>
+            YÖNÜNDEN ELVERİŞLİ OLDUĞUNU BEYAN EDERİM.
+          </p>
+          <p class="beyan-paragraf" style="margin-bottom:0;">
+            ${esc(sezonStr)} FUTBOL SEZONUNDA BU GÖREVİME DEVAM ETMEK İSTİYORUM.<br/>
+            <span style="display:inline-block;text-indent:0;">ONAYINIZA ARZ EDERİM. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${esc(veri.basvuru_tarihi)}</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="komiser-imza-satiri">
+        <div class="komiser-imza-kutu">
+          <div>SAHA KOMİSERİNİN</div>
+          <div>ADI SOYADI-İMZASI</div>
+          <div style="margin-top:2px;">${esc(veri.ad_soyad)}</div>
+          <div class="islak-imza-bosluk"></div>
+        </div>
+      </div>
+
+      <div class="uygundur-grid">
+        <div>
+          <div>UYGUNDUR</div>
+          <div class="uygundur-imza-bosluk"></div>
+          <div>TÜRKİYE FUTBOL SAHA KOMİSERLERİ<br/>DERNEĞİ ŞUBE BAŞKANI</div>
+        </div>
+        <div>
+          <div>UYGUNDUR</div>
+          <div class="uygundur-imza-bosluk"></div>
+          <div>FUTBOL İL TEMSİLCİSİ</div>
+        </div>
+      </div>
+
+      <div class="alt-onay-blok">
+        <p class="noktali-kimlik">
+          YUKARIDA KİMLİĞİ YAZILI .........................................................................................
+        </p>
+        <div style="margin-top:2px;">
+          ${esc(sezonStr)} FUTBOL SEZONUNDA FUTBOL SAHA KOMİSERLİĞİ GÖREVİNE DEVAM<br/>
+          ETMESİNE ONAY VERİLMİŞTİR.
+        </div>
+        <div class="bolge-muduru-kutu">
+          <div style="letter-spacing:0.25em;">O N A Y</div>
+          <div class="bolge-imza-bosluk"></div>
+          <div>TFF BÖLGE MÜDÜRÜ</div>
+          <div>......./....../${esc(onayYili)}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    window.onload = function() {
+      setTimeout(function() {
+        window.print();
+        window.close();
+      }, 600);
+    };
+  </script>
+</body>
+</html>`);
+    doc.close();
+};
+
+const EvraklarimVizeStudyosu = ({
+    seciliKomiser,
+    aktifSehir,
+    varsayilanTc,
+    renderOrtakHeader
+}: {
+    seciliKomiser: any;
+    aktifSehir: string;
+    varsayilanTc: string;
+    renderOrtakHeader: (geriDon?: boolean) => React.ReactNode;
+}) => {
+    const [yukleniyor, setYukleniyor] = useState(true);
+    const [kaydediliyor, setKaydediliyor] = useState(false);
+    const [onizlemeAcik, setOnizlemeAcik] = useState(false);
+    const [yuklenenAlan, setYuklenenAlan] = useState<string | null>(null);
+
+    const [sezon, setSezon] = useState('2027-2028');
+    const [adSoyad, setAdSoyad] = useState('');
+    const [tcNo, setTcNo] = useState('');
+    const [dogumYeriTarihi, setDogumYeriTarihi] = useState('');
+    const [baslamaTarihi, setBaslamaTarihi] = useState('');
+    const [isAdresi, setIsAdresi] = useState('');
+    const [telefonFax, setTelefonFax] = useState('');
+    const [cepTlf, setCepTlf] = useState('');
+    const [email, setEmail] = useState('');
+    const [basvuruTarihi, setBasvuruTarihi] = useState('01.06.2027');
+
+    const [vesikalikUrl, setVesikalikUrl] = useState('');
+    const [adliSicilUrl, setAdliSicilUrl] = useState('');
+    const [saglikRaporuUrl, setSaglikRaporuUrl] = useState('');
+    const [sonGuncelleme, setSonGuncelleme] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!seciliKomiser?.komiser_id) return;
+        let aktif = true;
+        const veriyiCek = async () => {
+            setYukleniyor(true);
+            try {
+                const { data, error } = await supabase
+                    .from('komiser_vize_evraklari')
+                    .select('*')
+                    .eq('komiser_id', String(seciliKomiser.komiser_id))
+                    .maybeSingle();
+
+                if (!aktif) return;
+
+                if (data && !error) {
+                    const fv = data.form_verileri || {};
+                    setSezon(data.sezon || '2027-2028');
+                    setAdSoyad(fv.ad_soyad || seciliKomiser.ad_soyad || '');
+                    setTcNo(fv.tc_no || varsayilanTc || '');
+                    setDogumYeriTarihi(fv.dogum_yeri_tarihi || '');
+                    setBaslamaTarihi(fv.baslama_tarihi || '');
+                    setIsAdresi(fv.is_adresi || '');
+                    setTelefonFax(fv.telefon_fax || '');
+                    setCepTlf(fv.cep_tlf || seciliKomiser.telefon || '');
+                    setEmail(fv.email || '');
+                    setBasvuruTarihi(fv.basvuru_tarihi || '01.06.2027');
+                    setVesikalikUrl(data.vesikalik_url || '');
+                    setAdliSicilUrl(data.adli_sicil_url || '');
+                    setSaglikRaporuUrl(data.saglik_raporu_url || '');
+                    setSonGuncelleme(data.updated_at || null);
+                } else {
+                    setAdSoyad(seciliKomiser.ad_soyad || '');
+                    setTcNo(varsayilanTc || '');
+                    setCepTlf(seciliKomiser.telefon || '');
+                }
+            } catch (e) {
+                console.error(e);
+            } finally {
+                if (aktif) setYukleniyor(false);
+            }
+        };
+        veriyiCek();
+        return () => { aktif = false; };
+    }, [seciliKomiser, varsayilanTc]);
+
+    const dosyaYukle = async (
+        alan: 'vesikalik' | 'adli_sicil' | 'saglik_raporu',
+        e: React.ChangeEvent<HTMLInputElement>
+    ) => {
+        const file = e.target.files?.[0];
+        if (!file || !seciliKomiser?.komiser_id) return;
+
+        if (alan === 'vesikalik' && !file.type.startsWith('image/')) {
+            alert('⚠️ Vesikalık fotoğraf alanına lütfen fotoğraf (JPG / PNG) yükleyiniz.');
+            e.target.value = '';
+            return;
+        }
+
+        if (file.size > 12 * 1024 * 1024) {
+            alert('⚠️ Dosya boyutu en fazla 12 MB olabilir.');
+            e.target.value = '';
+            return;
+        }
+
+        setYuklenenAlan(alan);
+        try {
+            let yuklenecekDosya: File = file;
+            let uzanti = (file.name.split('.').pop() || 'webp').toLowerCase();
+
+            if (file.type.startsWith('image/')) {
+                const sikistirmaAyar =
+                    alan === 'vesikalik'
+                        ? { maxSizeMB: 0.3, maxWidthOrHeight: 900, useWebWorker: true, fileType: 'image/webp', initialQuality: 0.88 }
+                        : { maxSizeMB: 0.6, maxWidthOrHeight: 1800, useWebWorker: true, fileType: 'image/webp', initialQuality: 0.85 };
+                yuklenecekDosya = await imageCompression(file, sikistirmaAyar);
+                uzanti = 'webp';
+            }
+
+            const temizSicil = String(seciliKomiser.komiser_id).replace(/\s+/g, '');
+            const dosyaYolu = `vize_evraklari/${temizSicil}_${alan}_${Date.now()}.${uzanti}`;
+
+            const { data, error } = await supabase.storage
+                .from('rapor_resimleri')
+                .upload(dosyaYolu, yuklenecekDosya, {
+                    cacheControl: '31536000',
+                    upsert: true,
+                    contentType: file.type === 'application/pdf' ? 'application/pdf' : 'image/webp'
+                });
+
+            if (error || !data) {
+                throw new Error(error?.message || 'Dosya yüklenemedi');
+            }
+
+            const { data: pubData } = supabase.storage.from('rapor_resimleri').getPublicUrl(dosyaYolu);
+            const url = pubData.publicUrl;
+
+            if (alan === 'vesikalik') setVesikalikUrl(url);
+            if (alan === 'adli_sicil') setAdliSicilUrl(url);
+            if (alan === 'saglik_raporu') setSaglikRaporuUrl(url);
+        } catch (err: any) {
+            alert('❌ Yükleme sırasında bir sorun oluştu: ' + (err?.message || 'Bilinmeyen hata'));
+        } finally {
+            setYuklenenAlan(null);
+            e.target.value = '';
+        }
+    };
+
+    const tumVizeDosyasiniKaydet = async () => {
+        if (!seciliKomiser?.komiser_id) return;
+        if (!adSoyad.trim() || !tcNo.trim()) {
+            alert('⚠️ Lütfen en az Adı Soyadı ve T.C. Kimlik Numarası alanlarını doldurunuz.');
+            return;
+        }
+
+        setKaydediliyor(true);
+        try {
+            const kayitSehri = seciliKomiser?.sehir || (aktifSehir === 'genelmerkez' ? 'izmir' : aktifSehir) || 'izmir';
+            const simdi = new Date().toISOString();
+            const formVerileri = {
+                ad_soyad: adSoyad.trim(),
+                tc_no: tcNo.trim(),
+                dogum_yeri_tarihi: dogumYeriTarihi.trim(),
+                baslama_tarihi: baslamaTarihi.trim(),
+                is_adresi: isAdresi.trim(),
+                telefon_fax: telefonFax.trim(),
+                cep_tlf: cepTlf.trim(),
+                email: email.trim().toLowerCase(),
+                basvuru_tarihi: basvuruTarihi.trim() || '01.06.2027'
+            };
+
+            const payload = {
+                komiser_id: String(seciliKomiser.komiser_id),
+                ad_soyad: turkceBuyukHarf(adSoyad.trim() || seciliKomiser.ad_soyad),
+                sehir: kayitSehri,
+                sezon,
+                form_verileri: formVerileri,
+                vesikalik_url: vesikalikUrl || null,
+                adli_sicil_url: adliSicilUrl || null,
+                saglik_raporu_url: saglikRaporuUrl || null,
+                updated_at: simdi
+            };
+
+            const { error } = await supabase
+                .from('komiser_vize_evraklari')
+                .upsert(payload, { onConflict: 'komiser_id' });
+
+            if (error) {
+                alert('❌ Kayıt hatası (Supabase SQL tablosunun açıldığından emin olun): ' + error.message);
+            } else {
+                setSonGuncelleme(simdi);
+                alert('✅ Vize yenileme formunuz ve yüklediğiniz evraklar Yönetim Merkezine başarıyla kaydedildi!');
+            }
+        } catch (err: any) {
+            alert('Bağlantı hatası: ' + err?.message);
+        } finally {
+            setKaydediliyor(false);
+        }
+    };
+
+    const aktifFormPaketi = {
+        sezon,
+        ad_soyad: adSoyad.trim() || seciliKomiser?.ad_soyad || '',
+        tc_no: tcNo.trim(),
+        dogum_yeri_tarihi: dogumYeriTarihi.trim(),
+        baslama_tarihi: baslamaTarihi.trim(),
+        is_adresi: isAdresi.trim(),
+        telefon_fax: telefonFax.trim(),
+        cep_tlf: cepTlf.trim(),
+        email: email.trim().toLowerCase(),
+        basvuru_tarihi: basvuruTarihi.trim() || '01.06.2027',
+        vesikalik_url: vesikalikUrl
+    };
+
+    const onayYili = (sezon || '2027-2028').split('-')[0] || '2027';
+
+    return (
+        <main className="min-h-screen bg-slate-100 flex flex-col font-sans">
+            {renderOrtakHeader(true)}
+            <div className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 overflow-y-auto space-y-6">
+                {/* ÜST BAŞLIK KARTI */}
+                <div className="bg-slate-900 text-white rounded-2xl p-5 md:p-6 border-l-4 border-cyan-400 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <div className="inline-flex items-center gap-2 bg-cyan-950 text-cyan-300 border border-cyan-700/60 px-3 py-1 rounded-full text-[10px] font-black tracking-widest uppercase mb-2">
+                            <span>🪪</span> YENİ SEZON VİZE VE ÖZLÜK DOSYASI
+                        </div>
+                        <h2 className="text-xl md:text-2xl font-black tracking-wide">
+                            EVRAKLARIM ({sezon} SEZONU)
+                        </h2>
+                        <p className="text-xs text-slate-300 font-medium mt-1">
+                            EK-2 Futbol Saha Komiseri Vize Formu bilgileriniz ile Adli Sicil ve Sağlık Raporu belgelerinizi buradan yükleyip A4 çıktısı alabilirsiniz.
+                        </p>
+                        {sonGuncelleme && (
+                            <p className="text-[11px] text-emerald-400 font-bold mt-2">
+                                ✓ Son Kayıt: {new Date(sonGuncelleme).toLocaleString('tr-TR')}
+                            </p>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setOnizlemeAcik(true)}
+                        className="bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs px-4 py-3.5 rounded-xl shadow-md tracking-wider shrink-0 flex items-center justify-center gap-2"
+                    >
+                        <span>📄</span> EK-2 A4 ÖNİZLE &amp; YAZDIR
+                    </button>
+                </div>
+
+                {yukleniyor ? (
+                    <div className="bg-white rounded-2xl p-10 text-center border border-slate-200 shadow-sm">
+                        <div className="w-10 h-10 border-4 border-slate-300 border-t-cyan-600 rounded-full animate-spin mx-auto mb-3"></div>
+                        <p className="text-xs font-black text-slate-500 tracking-widest">EVRAK DOSYANIZ YÜKLENİYOR...</p>
+                    </div>
+                ) : (
+                    <>
+                        {/* 1. BÖLÜM: EK-2 VİZE FORMU VE VESİKALIK FOTOĞRAF */}
+                        <div className="bg-white rounded-2xl p-5 md:p-7 border border-slate-200 shadow-sm space-y-6">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                                <div>
+                                    <h3 className="text-base md:text-lg font-black text-slate-800 tracking-wide">
+                                        1. FUTBOL SAHA KOMİSERİ VİZE FORMU (EK-2)
+                                    </h3>
+                                    <p className="text-xs text-slate-500 font-bold mt-0.5">
+                                        İmza alanı ıslak imza için boş bırakılır; girdiğiniz bilgiler tek sayfa resmi A4 şablonuna işlenir.
+                                    </p>
+                                </div>
+                                <select
+                                    value={sezon}
+                                    onChange={(e) => {
+                                        const yeniSezon = e.target.value;
+                                        setSezon(yeniSezon);
+                                        if (yeniSezon === '2027-2028' && basvuruTarihi.endsWith('2026')) {
+                                            setBasvuruTarihi('01.06.2027');
+                                        }
+                                    }}
+                                    className="bg-slate-900 text-amber-300 font-black text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 cursor-pointer outline-none"
+                                >
+                                    <option value="2027-2028">2027-2028 SEZONU</option>
+                                    <option value="2028-2029">2028-2029 SEZONU</option>
+                                    <option value="2026-2027">2026-2027 SEZONU</option>
+                                </select>
+                            </div>
+
+                            {/* VESİKALIK + TEMEL KİMLİK ALANLARI */}
+                            <div className="flex flex-col md:flex-row gap-6 items-center md:items-start">
+                                {/* VESİKALIK KUTUSU */}
+                                <div className="w-40 shrink-0 flex flex-col items-center">
+                                    <div className="w-36 h-44 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 overflow-hidden flex items-center justify-center shadow-inner relative">
+                                        {vesikalikUrl ? (
+                                            <img src={vesikalikUrl} alt="Vesikalık" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <div className="text-center p-3">
+                                                <span className="text-3xl block mb-1">📷</span>
+                                                <span className="text-[10px] font-black text-slate-400 leading-tight block">
+                                                    VESİKALIK FOTOĞRAF
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <label className="mt-2.5 w-full bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-black py-2.5 px-3 rounded-xl text-center cursor-pointer shadow transition-colors">
+                                        {yuklenenAlan === 'vesikalik'
+                                            ? '⚙️ YÜKLENİYOR...'
+                                            : vesikalikUrl
+                                            ? '🔄 FOTOĞRAFI DEĞİŞTİR'
+                                            : '📸 FOTOĞRAF YÜKLE'}
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            disabled={yuklenenAlan !== null}
+                                            onChange={(e) => dosyaYukle('vesikalik', e)}
+                                        />
+                                    </label>
+                                </div>
+
+                                {/* SOL & SAĞ FORM KUTULARI */}
+                                <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">Adı Soyadı *</label>
+                                        <input
+                                            type="text"
+                                            value={adSoyad}
+                                            onChange={(e) => setAdSoyad(e.target.value)}
+                                            placeholder="Örn: Önder ASLAN"
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">T.C. Kimlik No *</label>
+                                        <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            maxLength={11}
+                                            value={tcNo}
+                                            onChange={(e) => setTcNo(e.target.value.replace(/[^0-9]/g, '').slice(0, 11))}
+                                            placeholder="11 haneli T.C. Kimlik No"
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">Doğum Yeri ve Tarihi</label>
+                                        <input
+                                            type="text"
+                                            value={dogumYeriTarihi}
+                                            onChange={(e) => setDogumYeriTarihi(e.target.value)}
+                                            placeholder="Örn: İzmir 28.10.1974"
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">Göreve Başlama Tarihi</label>
+                                        <input
+                                            type="text"
+                                            value={baslamaTarihi}
+                                            onChange={(e) => setBaslamaTarihi(e.target.value)}
+                                            placeholder="Örn: 28.10.2021"
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">İş Adresi / Kurumu</label>
+                                        <input
+                                            type="text"
+                                            value={isAdresi}
+                                            onChange={(e) => setIsAdresi(turkceBuyukHarf(e.target.value))}
+                                            placeholder="Örn: GENÇLİK VE SPOR BAK. İZMİR İL MÜD."
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">İş Telefon ve Fax</label>
+                                        <input
+                                            type="text"
+                                            value={telefonFax}
+                                            onChange={(e) => setTelefonFax(e.target.value)}
+                                            placeholder="Örn: 0 (232) 683 35 00"
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">Cep Telefonu</label>
+                                        <input
+                                            type="tel"
+                                            value={cepTlf}
+                                            onChange={(e) => setCepTlf(e.target.value)}
+                                            placeholder="Örn: 5412772445"
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">E-Posta (Mail) Adresi</label>
+                                        <input
+                                            type="email"
+                                            value={email}
+                                            onChange={(e) => setEmail(e.target.value)}
+                                            placeholder="ornek@hotmail.com"
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-black text-slate-600 uppercase mb-1">Form Başvuru Tarihi</label>
+                                        <input
+                                            type="text"
+                                            value={basvuruTarihi}
+                                            onChange={(e) => setBasvuruTarihi(e.target.value)}
+                                            placeholder="Örn: 01.06.2027"
+                                            className="w-full bg-slate-50 border-2 border-slate-200 focus:border-cyan-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 2. BÖLÜM: EK EVRAKLAR (ADLİ SİCİL KAYDI VE SAĞLIK RAPORU) */}
+                        <div className="bg-white rounded-2xl p-5 md:p-7 border border-slate-200 shadow-sm space-y-4">
+                            <div className="border-b border-slate-200 pb-3">
+                                <h3 className="text-base md:text-lg font-black text-slate-800 tracking-wide">
+                                    2. ZORUNLU VİZE EK BELGELERİ (PDF VEYA FOTOĞRAF)
+                                </h3>
+                                <p className="text-xs text-slate-500 font-bold mt-0.5">
+                                    e-Devlet barkodlu Adli Sicil Kaydınızı ve Sağlık Raporunuzu PDF veya görsel olarak yükleyebilirsiniz.
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {/* ADLİ SİCİL KAYDI */}
+                                <div className={`rounded-2xl p-4 border-2 transition-all ${adliSicilUrl ? 'bg-emerald-50/50 border-emerald-400' : 'bg-slate-50 border-slate-200'}`}>
+                                    <div className="flex items-start justify-between gap-2 mb-3">
+                                        <div>
+                                            <span className="text-xs font-black text-slate-800 uppercase block">📄 ADLİ SİCİL KAYDI</span>
+                                            <span className="text-[11px] font-bold text-slate-500">e-Devlet PDF veya Fotoğraf</span>
+                                        </div>
+                                        <span className={`text-[10px] font-black px-2.5 py-1 rounded-full ${adliSicilUrl ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
+                                            {adliSicilUrl ? '✓ YÜKLENDİ' : 'BEKLİYOR'}
+                                        </span>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <label className="flex-1 bg-slate-800 hover:bg-slate-900 text-white text-xs font-black py-3 px-3 rounded-xl text-center cursor-pointer shadow">
+                                            {yuklenenAlan === 'adli_sicil'
+                                                ? '⚙️ YÜKLENİYOR...'
+                                                : adliSicilUrl
+                                                ? '🔄 BELGEYİ DEĞİŞTİR'
+                                                : '📤 BELGE YÜKLE'}
+                                            <input
+                                                type="file"
+                                                accept="application/pdf,image/*"
+                                                className="hidden"
+                                                disabled={yuklenenAlan !== null}
+                                                onChange={(e) => dosyaYukle('adli_sicil', e)}
+                                            />
+                                        </label>
+                                        {adliSicilUrl && (
+                                            <a
+                                                href={adliSicilUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-3 px-4 rounded-xl shadow flex items-center justify-center"
+                                            >
+                                                👁️ GÖR
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* SAĞLIK RAPORU */}
+                                <div className={`rounded-2xl p-4 border-2 transition-all ${saglikRaporuUrl ? 'bg-emerald-50/50 border-emerald-400' : 'bg-slate-50 border-slate-200'}`}>
+                                    <div className="flex items-start justify-between gap-2 mb-3">
+                                        <div>
+                                            <span className="text-xs font-black text-slate-800 uppercase block">🏥 SAĞLIK RAPORU</span>
+                                            <span className="text-[11px] font-bold text-slate-500">Hekim Onaylı PDF veya Fotoğraf</span>
+                                        </div>
+                                        <span className={`text-[10px] font-black px-2.5 py-1 rounded-full ${saglikRaporuUrl ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
+                                            {saglikRaporuUrl ? '✓ YÜKLENDİ' : 'BEKLİYOR'}
+                                        </span>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <label className="flex-1 bg-slate-800 hover:bg-slate-900 text-white text-xs font-black py-3 px-3 rounded-xl text-center cursor-pointer shadow">
+                                            {yuklenenAlan === 'saglik_raporu'
+                                                ? '⚙️ YÜKLENİYOR...'
+                                                : saglikRaporuUrl
+                                                ? '🔄 BELGEYİ DEĞİŞTİR'
+                                                : '📤 BELGE YÜKLE'}
+                                            <input
+                                                type="file"
+                                                accept="application/pdf,image/*"
+                                                className="hidden"
+                                                disabled={yuklenenAlan !== null}
+                                                onChange={(e) => dosyaYukle('saglik_raporu', e)}
+                                            />
+                                        </label>
+                                        {saglikRaporuUrl && (
+                                            <a
+                                                href={saglikRaporuUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-3 px-4 rounded-xl shadow flex items-center justify-center"
+                                            >
+                                                👁️ GÖR
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* ALT KAYDET VE YAZDIR BUTONLARI */}
+                        <div className="flex flex-col sm:flex-row gap-3 pb-6">
+                            <button
+                                type="button"
+                                onClick={() => setOnizlemeAcik(true)}
+                                className="sm:w-2/5 bg-slate-800 hover:bg-slate-900 text-white font-black py-4 px-5 rounded-2xl shadow-md text-xs md:text-sm tracking-widest flex items-center justify-center gap-2"
+                            >
+                                <span>🖨️</span> EK-2 A4 ÖNİZLE / PDF İNDİR
+                            </button>
+                            <button
+                                type="button"
+                                onClick={tumVizeDosyasiniKaydet}
+                                disabled={kaydediliyor}
+                                className="sm:w-3/5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black py-4 px-6 rounded-2xl shadow-lg text-xs md:text-sm tracking-widest flex items-center justify-center gap-2"
+                            >
+                                {kaydediliyor ? '⚙️ SİSTEME KAYDEDİLİYOR...' : '💾 VİZE FORMUNU VE EVRAKLARIMI KAYDET'}
+                            </button>
+                        </div>
+                    </>
+                )}
+            </div>
+
+            {/* TAM EKRAN EK-2 A4 ÖNİZLEME MODALI (İÇ KALIN ÇERÇEVESİZ, TEK A4 DIŞ ÇERÇEVELİ) */}
+            {onizlemeAcik && typeof document !== 'undefined' && createPortal(
+                <div className="fixed inset-0 z-[99995] bg-black/90 flex flex-col backdrop-blur-sm">
+                    <div className="bg-slate-900 px-4 py-3.5 border-b border-slate-700 flex items-center justify-between gap-3 shrink-0">
+                        <h3 className="text-white font-black text-xs md:text-base tracking-widest uppercase truncate">
+                            📄 EK-2 VİZE FORMU ÖNİZLEME ({sezon})
+                        </h3>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => ek2VizeFormuYazdir(aktifFormPaketi)}
+                                className="bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs px-4 py-2 rounded-xl shadow flex items-center gap-1.5"
+                            >
+                                🖨️ A4 PDF İNDİR / YAZDIR
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setOnizlemeAcik(false)}
+                                className="bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs px-3.5 py-2 rounded-xl border border-slate-600"
+                            >
+                                ✕ KAPAT
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="flex-1 overflow-auto bg-slate-300 p-3 md:p-8 flex justify-center items-start">
+                        <div className="bg-white w-[760px] min-w-[700px] min-h-[1050px] p-8 shadow-2xl border-2 border-black flex flex-col justify-between text-black font-sans mobile-zoom">
+                            <style dangerouslySetInnerHTML={{ __html: `@media (max-width: 768px) { .mobile-zoom { zoom: 0.46; } }` }} />
+                            <div>
+                                <div className="text-center mb-6">
+                                    <img src={AMATOR_MERKEZ_LOGO} crossOrigin="anonymous" alt="TFF" className="h-16 w-auto mx-auto mb-2" />
+                                    <h1 className="font-serif font-extrabold text-base tracking-wide">
+                                        FUTBOL SAHA KOMİSERİ VİZE FORMU &nbsp;&nbsp;&nbsp;&nbsp;(EK-2)
+                                    </h1>
+                                </div>
+
+                                <div className="flex justify-between items-start gap-6">
+                                    <div className="flex-1 text-[13px] font-bold space-y-1.5">
+                                        <div className="flex"><span className="w-44 shrink-0 font-extrabold">ADI SOYADI</span><span className="w-4">:</span><span className="font-extrabold">{aktifFormPaketi.ad_soyad || '-'}</span></div>
+                                        <div className="flex"><span className="w-44 shrink-0 font-extrabold">TC NO</span><span className="w-4">:</span><span className="font-extrabold">{aktifFormPaketi.tc_no || '-'}</span></div>
+                                        <div className="flex"><span className="w-44 shrink-0 font-extrabold">DOĞUM YERİ ve TARİHİ</span><span className="w-4">:</span><span className="font-extrabold">{aktifFormPaketi.dogum_yeri_tarihi || '-'}</span></div>
+                                        <div className="flex items-end"><span className="w-44 shrink-0 font-extrabold leading-tight">SAHA KOMİSERİ GÖREVİNE<br />BAŞLAMA TARİHİ</span><span className="w-4">:</span><span className="font-extrabold">{aktifFormPaketi.baslama_tarihi || '-'}</span></div>
+                                        <div className="flex"><span className="w-44 shrink-0 font-extrabold">İŞ ADRESİ</span><span className="w-4">:</span><span className="font-extrabold">{aktifFormPaketi.is_adresi || '-'}</span></div>
+                                        <div className="pt-2 flex"><span className="w-44 shrink-0 font-extrabold">TELEFON ve FAX</span><span className="w-4">:</span><span className="font-extrabold">{aktifFormPaketi.telefon_fax || '-'}</span></div>
+                                        <div className="flex"><span className="w-44 shrink-0 font-extrabold">CEP TLF. Ve MAİL</span><span className="w-4">:</span><span className="font-extrabold">{aktifFormPaketi.cep_tlf || '-'}</span></div>
+                                        {aktifFormPaketi.email && (
+                                            <div className="text-blue-700 underline font-semibold">{aktifFormPaketi.email}</div>
+                                        )}
+                                    </div>
+
+                                    <div className="w-[132px] h-[170px] border border-slate-500 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                        {aktifFormPaketi.vesikalik_url ? (
+                                            <img src={aktifFormPaketi.vesikalik_url} alt="Vesikalık" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <span className="text-[10px] font-bold text-slate-400 text-center px-2">VESİKALIK FOTOĞRAF</span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="mt-7 text-[12.5px] font-extrabold leading-relaxed space-y-4">
+                                    <p className="indent-6">
+                                        FUTBOL MÜSABAKALARINDA SAHA KOMİSERLERİ GÖREVİ YAPMAMIN SAĞLIK<br />
+                                        YÖNÜNDEN ELVERİŞLİ OLDUĞUNU BEYAN EDERİM.
+                                    </p>
+                                    <p className="indent-6">
+                                        {sezon} FUTBOL SEZONUNDA BU GÖREVİME DEVAM ETMEK İSTİYORUM.<br />
+                                        <span className="inline-block indent-0">ONAYINIZA ARZ EDERİM. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{aktifFormPaketi.basvuru_tarihi}</span>
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* ISLAK İMZA İÇİN BOŞ KOMİSER İMZA ALANI */}
+                            <div className="flex justify-end pr-14 my-4">
+                                <div className="text-center text-xs font-extrabold">
+                                    <div>SAHA KOMİSERİNİN</div>
+                                    <div>ADI SOYADI-İMZASI</div>
+                                    <div className="mt-0.5">{aktifFormPaketi.ad_soyad}</div>
+                                    <div className="h-16"></div>
+                                </div>
+                            </div>
+
+                            {/* UYGUNDUR BLOKLARI */}
+                            <div className="grid grid-cols-2 gap-8 text-center text-xs font-extrabold my-2">
+                                <div>
+                                    <div>UYGUNDUR</div>
+                                    <div className="h-16"></div>
+                                    <div>TÜRKİYE FUTBOL SAHA KOMİSERLERİ<br />DERNEĞİ ŞUBE BAŞKANI</div>
+                                </div>
+                                <div>
+                                    <div>UYGUNDUR</div>
+                                    <div className="h-16"></div>
+                                    <div>FUTBOL İL TEMSİLCİSİ</div>
+                                </div>
+                            </div>
+
+                            {/* TFF BÖLGE MÜDÜRÜ ONAY BLOĞU */}
+                            <div className="text-[12.5px] font-extrabold leading-relaxed mt-4">
+                                <p className="indent-6">
+                                    YUKARIDA KİMLİĞİ YAZILI .........................................................................................
+                                </p>
+                                <div>
+                                    {sezon} FUTBOL SEZONUNDA FUTBOL SAHA KOMİSERLİĞİ GÖREVİNE DEVAM<br />
+                                    ETMESİNE ONAY VERİLMİŞTİR.
+                                </div>
+                                <div className="text-center mt-3">
+                                    <div className="tracking-[0.25em]">O N A Y</div>
+                                    <div className="h-14"></div>
+                                    <div>TFF BÖLGE MÜDÜRÜ</div>
+                                    <div>......./....../{onayYili}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+        </main>
     );
 };
 
@@ -7308,8 +8297,35 @@ const [kucukHeader, setKucukHeader] = useState(false);
 
                         {/* 🔥 GÜNCELLENEN BORDRO BUTONU (DOLAR SİLİNDİ, EN ALTA ALINDI) 🔥 */}
                         <button onClick={() => setAktifEkran('bordrolarim')} className="w-full flex items-center justify-between p-5 md:p-6 rounded-2xl shadow-sm bg-slate-800 border-2 border-slate-700 hover:bg-slate-900 transition-all transform hover:scale-[1.01] group overflow-hidden relative"><div className="text-left relative z-10"><h4 className="font-black text-lg md:text-xl text-white tracking-wide">BORDROLARIM</h4><p className="text-xs md:text-sm mt-1 text-slate-400 font-medium">Aylık görev dökümleriniz ve hakediş listeleriniz.</p></div></button>
+
+                        {/* 🔥 SADECE SERVET KAYA (35262701), SELÇUK SEZER (35262702) VE ÖNDER ASLAN (35262735) İÇİN GÖRÜNEN EVRAKLARIM BUTONU 🔥 */}
+                        {vizeEvrakYetkiliMi(seciliKomiser) && (
+                            <button
+                                onClick={() => setAktifEkran('evraklarim')}
+                                className="w-full mt-4 flex items-center justify-between p-5 md:p-6 rounded-2xl shadow-md bg-slate-900 border-2 border-cyan-500/70 hover:bg-slate-950 transition-all transform hover:scale-[1.01] group overflow-hidden relative"
+                            >
+                                <div className="text-left relative z-10">
+                                    <div className="flex items-center gap-2">
+                                        <h4 className="font-black text-lg md:text-xl text-cyan-300 tracking-wide">🪪 EVRAKLARIM (VİZE YENİLEME)</h4>
+                                        <span className="bg-cyan-500 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full">2027-2028</span>
+                                    </div>
+                                    <p className="text-xs md:text-sm mt-1 text-slate-300 font-medium">
+                                        EK-2 Vize Formu, Vesikalık Fotoğraf, Adli Sicil Kaydı ve Sağlık Raporu yükleme merkezi.
+                                    </p>
+                                </div>
+                            </button>
+                        )}
                     </div>
                 </main>
+            );
+        } else if (gercekAktifEkran === 'evraklarim' && vizeEvrakYetkiliMi(seciliKomiser)) {
+            ekranIcerigi = (
+                <EvraklarimVizeStudyosu
+                    seciliKomiser={seciliKomiser}
+                    aktifSehir={aktifSehir}
+                    varsayilanTc={tcKimlik}
+                    renderOrtakHeader={renderOrtakHeader}
+                />
             );
         } else if (gercekAktifEkran === 'bordrolarim') {
 
