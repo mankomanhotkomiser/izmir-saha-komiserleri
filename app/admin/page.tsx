@@ -2807,10 +2807,14 @@ const [macSilArama, setMacSilArama] = useState('')
 
       const komiserTamIsim = komiserIsmiBul(mac.komiser_id);
       const komiserIlkIsim = typeof komiserTamIsim === 'string' ? komiserTamIsim.split(' ')[0] : 'KOMİSER';
-      const ihracEvListesi = Array.isArray(safeRaporDetay.ihrac_ev) ? safeRaporDetay.ihrac_ev : [];
-      const ihracMisListesi = Array.isArray(safeRaporDetay.ihrac_mis) ? safeRaporDetay.ihrac_mis : [];
+      const ihracEvListesi = (Array.isArray(safeRaporDetay.ihrac_ev) ? safeRaporDetay.ihrac_ev : []).filter(
+          (x: any) => x?.forma || x?.isim || x?.lisans
+      );
+      const ihracMisListesi = (Array.isArray(safeRaporDetay.ihrac_mis) ? safeRaporDetay.ihrac_mis : []).filter(
+          (x: any) => x?.forma || x?.isim || x?.lisans
+      );
       const ekRaporlarListesi = Array.isArray(safeRaporDetay.ek_raporlar) ? safeRaporDetay.ek_raporlar : [];
-      const maxSatir = Math.max(ihracEvListesi.length, ihracMisListesi.length) || 1;
+      const maxSatir = Math.max(ihracEvListesi.length, ihracMisListesi.length, 2);
 
       const raporTarihi = safeRaporDetay.islem_saati ? new Date(safeRaporDetay.islem_saati).toLocaleDateString('tr-TR') : new Date().toLocaleDateString('tr-TR');
       const gelisimPrintFotolar = safeRaporDetay.gelisim_fotolar || {};
@@ -2915,33 +2919,24 @@ const [macSilArama, setMacSilArama] = useState('')
       );
 
       return (
-          <div id={`${prefix}-form-${mac.id}`} className="w-full flex flex-col gap-8 font-sans text-black mobile-zoom bg-slate-200 p-4">
+          <div id={`${prefix}-form-${mac.id}`} className="min-w-[680px] max-w-[790px] w-full bg-white p-4 md:p-6 border-2 border-black print:border-0 print:p-0 relative font-sans text-black shadow-sm mx-auto block space-y-6 mobile-zoom">
               <style dangerouslySetInnerHTML={{__html: `
-                  @page { margin: 0; size: A4 portrait; }
-                  @media print {
-                      body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; background-color: white !important; margin: 0 !important; padding: 0 !important; }
-                      .mobile-zoom { zoom: 1 !important; transform: none !important; background: white !important; padding: 0 !important; gap: 0 !important; }
-                      .print-page {
-                          width: 210mm !important;
-                          height: 296mm !important; 
-                          max-height: 296mm !important;
-                          page-break-after: always;
-                          page-break-inside: avoid;
-                          overflow: hidden;
-                          margin: 0 auto !important;
-                          padding: 10mm !important;
-                          border: 2px solid black !important;
-                          background: white !important;
-                          box-sizing: border-box !important;
-                      }
-                      .print-page:last-of-type { page-break-after: auto; }
-                      .tff-no-print { display: none !important; }
-                  }
                   @media screen {
-                      .print-page { width: 210mm; min-height: 297mm; padding: 10mm; border: 2px solid black; background: white; margin: 0 auto 2rem auto; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.2); box-sizing: border-box; display: flex; flex-direction: column; }
-                      @media (max-width: 768px) { .mobile-zoom { zoom: 0.5; } }
+                      .print-page {
+                          width: 100% !important;
+                          height: auto !important;
+                          min-height: 0 !important;
+                          padding: 20px !important;
+                          border: 3px double #334155 !important;
+                          background: #ffffff !important;
+                          margin: 0 auto !important;
+                          box-sizing: border-box !important;
+                          display: block !important;
+                      }
                   }
-                  
+                  @media (max-width: 768px) {
+                      .mobile-zoom { zoom: 0.48; }
+                  }
                   .ruled-textarea { background-image: repeating-linear-gradient(transparent, transparent 23px, #cbd5e1 24px); line-height: 24px; background-attachment: local; border: 1px solid #94a3b8; }
                   .clean-input { border-bottom: 1px solid black; background: transparent; outline: none; padding: 0 4px; }
               `}} />
@@ -3393,10 +3388,40 @@ const [macSilArama, setMacSilArama] = useState('')
                      )}
                  </div>
              )}
-             {tip !== 'bekleyen' && (
+             {tip !== 'bekleyen' && (() => {
+                 const pDetay = parseDetay(mac.tff_rapor_detaylari);
+                 const birlesikNot = mac.rapor_notu || pDetay?.tff_not || '';
+                 const gorevliBilgisiVar = Boolean(pDetay?.hakem || pDetay?.y_hakem_1 || pDetay?.y_hakem_2 || pDetay?.hakem_4 || pDetay?.gozlemci || pDetay?.saglik || pDetay?.guvenlik);
+                 return (
                  <div className="bg-slate-950 rounded-lg p-4 border border-slate-800 mb-4">
-                     <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2 border-b border-slate-800 pb-2">Komiserin Hızlı Olay Notu</h4>
-                     <p className={`text-sm font-serif leading-relaxed ${tip === 'iptal' ? 'text-red-400 font-bold' : 'text-slate-300'}`}>{mac.rapor_notu || <span className="italic text-slate-600">Not düşülmemiş.</span>}</p>
+                     {gorevliBilgisiVar && (
+                         <div className="mb-4 pb-4 border-b border-slate-800">
+                             <h4 className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2.5">Müsabaka Görevlileri</h4>
+                             <div className="flex flex-col gap-1.5">
+                                 {pDetay?.hakem && <div className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg border border-slate-800"><span className="text-[11px] text-slate-400 font-bold">HAKEM:</span><span className="text-xs font-black text-white">{turkceBuyukHarf(pDetay.hakem)}</span></div>}
+                                 {pDetay?.y_hakem_1 && <div className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg border border-slate-800"><span className="text-[11px] text-slate-400 font-bold">1. YARDIMCI HAKEM:</span><span className="text-xs font-black text-white">{turkceBuyukHarf(pDetay.y_hakem_1)}</span></div>}
+                                 {pDetay?.y_hakem_2 && <div className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg border border-slate-800"><span className="text-[11px] text-slate-400 font-bold">2. YARDIMCI HAKEM:</span><span className="text-xs font-black text-white">{turkceBuyukHarf(pDetay.y_hakem_2)}</span></div>}
+                                 {pDetay?.hakem_4 && <div className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg border border-slate-800"><span className="text-[11px] text-slate-400 font-bold">4. HAKEM:</span><span className="text-xs font-black text-white">{turkceBuyukHarf(pDetay.hakem_4)}</span></div>}
+                                 {pDetay?.gozlemci && <div className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg border border-slate-800"><span className="text-[11px] text-slate-400 font-bold">GÖZLEMCİ:</span><span className="text-xs font-black text-white">{turkceBuyukHarf(pDetay.gozlemci)}</span></div>}
+                                 <div className="grid grid-cols-2 gap-2 mt-1">
+                                     <div className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg border border-slate-800">
+                                         <span className="text-[10px] text-slate-400 font-bold">SAĞLIK:</span>
+                                         <span className={`text-[10px] font-black px-2 py-0.5 rounded ${pDetay?.saglik === 'var' || pDetay?.saglik_adi === 'VAR' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-red-950 text-red-400 border border-red-800'}`}>
+                                             {pDetay?.saglik === 'var' || pDetay?.saglik_adi === 'VAR' ? 'VAR' : 'YOK'}
+                                         </span>
+                                     </div>
+                                     <div className="flex justify-between items-center bg-slate-900 px-3 py-2 rounded-lg border border-slate-800">
+                                         <span className="text-[10px] text-slate-400 font-bold">EMNİYET:</span>
+                                         <span className={`text-[10px] font-black px-2 py-0.5 rounded ${pDetay?.guvenlik === 'var' || pDetay?.guvenlik_amiri === 'VAR' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-red-950 text-red-400 border border-red-800'}`}>
+                                             {pDetay?.guvenlik === 'var' || pDetay?.guvenlik_amiri === 'VAR' ? 'VAR' : 'YOK'}
+                                         </span>
+                                     </div>
+                                 </div>
+                             </div>
+                         </div>
+                     )}
+                     <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2 border-b border-slate-800 pb-2">Komiserin Olay Notu</h4>
+                     <p className={`text-sm font-serif leading-relaxed whitespace-pre-wrap ${tip === 'iptal' ? 'text-red-400 font-bold' : 'text-slate-300'}`}>{birlesikNot || <span className="italic text-slate-600">Not düşülmemiş.</span>}</p>
                      
                      {/* 🔥 YENİ: OPERASYON ZAMAN ÇİZELGESİ (RÖNTGEN) 🔥 */}
                      <div className="mt-4 pt-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3420,7 +3445,8 @@ const [macSilArama, setMacSilArama] = useState('')
                          )}
                      </div>
                  </div>
-             )}
+                 );
+             })()}
              
              {detayliRaporGosterilirMi(mac.kategori_adi) && (tip === 'emniyet' || tip === 'teknik' || tip === 'olaysiz') && (
                  <div className="mt-4">
@@ -4546,19 +4572,21 @@ const [macSilArama, setMacSilArama] = useState('')
             </div>
         )}
 
-        {/* 🔥 TFF RAPORU İNDİRME / YAZDIRMA MODALI 🔥 */}
+        {/* 🔥 TFF RAPORU İNDİRME / YAZDIRMA MODALI (KOMİSER EKRANI İLE BİREBİR TAM EKRAN MOBİL UYUMLU) 🔥 */}
         {tamEkranRaporMac && (
-            <div className="fixed inset-0 bg-black/80 z-[9999] flex items-center justify-center p-4 backdrop-blur-sm tff-no-print">
-                <div className="bg-slate-200 rounded-2xl w-full max-w-4xl max-h-[95vh] overflow-hidden flex flex-col shadow-2xl animate-fade-in-up">
-                    <div className="bg-slate-900 p-4 border-b border-slate-700 flex justify-between items-center shrink-0">
-                        <h2 className="text-base md:text-lg font-black text-white tracking-widest uppercase flex items-center gap-2">📄 TFF RAPORU: {tamEkranRaporMac.ev_sahibi} vs {tamEkranRaporMac.misafir_takim}</h2>
-                        <div className="flex items-center gap-3">
-                            <button onClick={() => tffTutanakIndir(tamEkranRaporMac, 'tam-ekran')} className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 md:px-4 md:py-2 rounded text-xs font-bold tracking-widest shadow-lg flex items-center gap-2 transition-colors">🖨️ PDF İNDİR / YAZDIR</button>
-                            <button onClick={() => setTamEkranRaporMac(null)} className="text-slate-400 hover:text-red-500 font-bold text-3xl leading-none transition-colors ml-2">✕</button>
-                        </div>
+            <div className="fixed inset-0 bg-black/90 z-[9999] flex flex-col backdrop-blur-sm tff-no-print">
+                <div className="bg-slate-900 p-4 border-b border-slate-700 flex justify-between items-center shrink-0 shadow-lg">
+                    <h2 className="text-xs md:text-lg font-black text-white tracking-widest truncate flex-1 pr-4 uppercase">
+                        📄 TFF RAPORU: {turkceBuyukHarf(tamEkranRaporMac.ev_sahibi)} <span className="font-medium text-slate-400">vs</span> {turkceBuyukHarf(tamEkranRaporMac.misafir_takim)}
+                    </h2>
+                    <div className="flex items-center gap-3 shrink-0">
+                        <button onClick={() => tffTutanakIndir(tamEkranRaporMac, 'tam-ekran')} className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 md:px-4 md:py-2 rounded text-[10px] md:text-xs font-bold tracking-widest shadow-lg flex items-center gap-2 transition-colors">🖨️ İNDİR</button>
+                        <button onClick={() => setTamEkranRaporMac(null)} className="text-slate-400 hover:text-red-500 font-bold text-2xl md:text-3xl leading-none transition-colors">✕</button>
                     </div>
-                    <div className="p-4 md:p-8 overflow-y-auto flex-1 custom-scrollbar flex justify-center bg-slate-300">
-                        <div className="shadow-2xl">{renderTffRaporu(tamEkranRaporMac, 'tam-ekran')}</div>
+                </div>
+                <div className="flex-1 overflow-auto bg-slate-300 p-2 md:p-8 flex justify-center items-start custom-scrollbar">
+                    <div className="shadow-2xl bg-white w-full max-w-none md:max-w-max transform origin-top mx-auto">
+                        {renderTffRaporu(tamEkranRaporMac, 'tam-ekran')}
                     </div>
                 </div>
             </div>
