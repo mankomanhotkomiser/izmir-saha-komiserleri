@@ -473,9 +473,93 @@ const renderGelisimCheckbox = (etiket: string, deger: any, onChange: (val: strin
 
 const temizHakem = (isim: any) => {
     if (!isim) return '';
-    const s = turkceBuyukHarf(isim).trim();
-    if (s.includes('TIKLA VE')) return '';
+    const s = turkceBuyukHarf(isim).replace(/\s+/g, ' ').trim();
+    if (s === 'YENI_KAYIT' || s.includes('TIKLA') || s.includes('LÜTFEN SEÇ') || s === '-- SEÇ --') return '';
     return s;
+};
+
+// 🔥 GERÇEK HAKEM AD-SOYAD DOĞRULAYICI ("-", "YOK", TEK KELİME VB. GEÇEMEZ) 🔥
+const gecerliHakemAdiMi = (isim: any): boolean => {
+    const s = temizHakem(isim);
+    if (!s || s.length < 5) return false;
+    if (!/^[A-ZÇĞİÖŞÜ\s.\-]+$/.test(s)) return false;
+
+    const sadeceHarfler = s.replace(/[^A-ZÇĞİÖŞÜ]/g, '');
+    if (sadeceHarfler.length < 4) return false;
+
+    const yasakliTam = [
+        'YOK', 'YOKTUR', 'BOS', 'BOŞ', 'BELIRSIZ', 'BELİRSİZ', 'BILINMIYOR', 'BİLİNMİYOR',
+        'ATANMADI', 'GELMEDI', 'GELMEDİ', 'HAKEM', 'ORTA HAKEM', 'YARDIMCI HAKEM',
+        'GOZLEMCI', 'GÖZLEMCİ', 'SEÇ', 'SEC', 'YAZ', 'TEST', 'DENEME'
+    ];
+    if (yasakliTam.includes(s)) return false;
+
+    const kelimeler = s.split(/[\s.]+/).filter(Boolean);
+    if (kelimeler.length < 2) return false;
+    if (kelimeler.some((k) => ['YOK', 'YOKTUR', 'ATANMADI', 'BELİRSİZ', 'BELIRSIZ', 'BİLİNMİYOR', 'BILINMIYOR'].includes(k))) {
+        return false;
+    }
+    const soyad = kelimeler[kelimeler.length - 1];
+    return soyad.length >= 2;
+};
+
+const gecerliGozlemciAdiMi = (isim: any): boolean => {
+    const s = temizHakem(isim);
+    if (!s || s.length < 3) return false;
+    if (!/^[A-ZÇĞİÖŞÜ\s.\-]+$/.test(s)) return false;
+    const sadeceHarfler = s.replace(/[^A-ZÇĞİÖŞÜ]/g, '');
+    return sadeceHarfler.length >= 3;
+};
+
+// 🔥 AMATÖR + GELİŞİM + KADINLAR ORTAK ZORUNLU HAKEM & PERSONEL DENETÇİSİ 🔥
+const detayliRaporHakemEksikleriBul = (kategoriAdi: any, detay: any): string[] => {
+    const hakemModu = getHakemGosterimModu(kategoriAdi);
+    const eksikler: string[] = [];
+
+    const hOrta = temizHakem(detay?.hakem);
+    const hY1 = temizHakem(detay?.y_hakem_1);
+    const hY2 = temizHakem(detay?.y_hakem_2);
+    const h4 = temizHakem(detay?.hakem_4);
+    const goz = temizHakem(detay?.gozlemci);
+
+    if (!gecerliHakemAdiMi(hOrta)) {
+        eksikler.push('Orta Hakem (Ad ve Soyad olarak seçilmelidir)');
+    }
+
+    if (hakemModu === 'uc_hakem' || hakemModu === 'uc_ve_gozlemci' || hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') {
+        if (!gecerliHakemAdiMi(hY1)) eksikler.push('1. Yardımcı Hakem (Ad ve Soyad olarak seçilmelidir)');
+        if (!gecerliHakemAdiMi(hY2)) eksikler.push('2. Yardımcı Hakem (Ad ve Soyad olarak seçilmelidir)');
+    }
+
+    if (hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') {
+        if (!gecerliHakemAdiMi(h4)) eksikler.push('4. Hakem (Ad ve Soyad olarak seçilmelidir)');
+    }
+
+    // Aynı hakemin birden fazla göreve yazılmasını engelle
+    const girilenHakemler = [
+        gecerliHakemAdiMi(hOrta) ? hOrta : '',
+        (hakemModu !== 'tek_hakem' && gecerliHakemAdiMi(hY1)) ? hY1 : '',
+        (hakemModu !== 'tek_hakem' && gecerliHakemAdiMi(hY2)) ? hY2 : '',
+        ((hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') && gecerliHakemAdiMi(h4)) ? h4 : ''
+    ].filter(Boolean);
+
+    const tekilSet = new Set(girilenHakemler);
+    if (tekilSet.size !== girilenHakemler.length) {
+        eksikler.push('Aynı hakem ismi birden fazla hakem görevine yazılamaz');
+    }
+
+    if (hakemModu === 'uc_ve_gozlemci' || hakemModu === 'dort_ve_gozlemci') {
+        if (!gecerliGozlemciAdiMi(goz)) eksikler.push('Müsabaka Gözlemcisi Adı');
+    }
+
+    if (!detay?.saglik || detay.saglik === '') {
+        eksikler.push('Sağlık Görevlisi Durumu (VAR / YOK)');
+    }
+    if (!detay?.guvenlik || detay.guvenlik === '') {
+        eksikler.push('Emniyet Gücü Durumu (VAR / YOK)');
+    }
+
+    return eksikler;
 };
 // 🔥 Mazeret Ekranı İçin Akıllı Tarih Aralığı Motoru 🔥
 const getHaftaTarihAraligi = (haftaNo: number) => {
@@ -869,16 +953,22 @@ const AkilliKisiSecici = ({
                     >
                         {yazilanBuyuk.length >= 3 && !birebirVarMi && (
                             <div className="p-2.5 bg-slate-900 border-b border-blue-700/60 sticky top-0 z-10">
-                                <button
-                                    type="button"
-                                    onClick={() => secimYap(yazilanBuyuk)}
-                                    className="w-full bg-blue-700 hover:bg-blue-600 active:bg-blue-800 text-white font-black text-xs md:text-sm py-3 px-4 rounded-xl shadow-lg flex items-center justify-between gap-2 tracking-wide"
-                                >
-                                    <span className="truncate">✍️ &quot;{yazilanBuyuk}&quot;</span>
-                                    <span className="bg-white text-blue-800 px-3 py-1 rounded text-[11px] font-black shrink-0">
-                                        SEÇ ›
-                                    </span>
-                                </button>
+                                {(tip === 'hakem' ? gecerliHakemAdiMi(yazilanBuyuk) : gecerliGozlemciAdiMi(yazilanBuyuk)) ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => secimYap(yazilanBuyuk)}
+                                        className="w-full bg-blue-700 hover:bg-blue-600 active:bg-blue-800 text-white font-black text-xs md:text-sm py-3 px-4 rounded-xl shadow-lg flex items-center justify-between gap-2 tracking-wide"
+                                    >
+                                        <span className="truncate">✍️ &quot;{yazilanBuyuk}&quot;</span>
+                                        <span className="bg-white text-blue-800 px-3 py-1 rounded text-[11px] font-black shrink-0">
+                                            SEÇ ›
+                                        </span>
+                                    </button>
+                                ) : (
+                                    <div className="w-full bg-amber-950/70 border border-amber-600/60 text-amber-200 text-[11px] font-bold py-2.5 px-3 rounded-xl text-center">
+                                        ⚠️ Listede olmayan {rolEtiketi.toLowerCase()} eklemek için lütfen <b>AD ve SOYAD</b> olarak tam yazınız.
+                                    </div>
+                                )}
                             </div>
                         )}
 
@@ -2521,7 +2611,26 @@ const RaporKomutaStudyosu = (props: any) => {
 
                         <button
                             type="button"
-                            onClick={() => setOnizlemeModu(true)}
+                            onClick={() => {
+                                if (macDurumu === '') {
+                                    alert('⚠️ Lütfen önce 1. Bölümden Müsabaka Durumunu seçiniz!');
+                                    return;
+                                }
+                                if (macDurumu === 'oynandi' && (evSkor === '' || misafirSkor === '')) {
+                                    alert('⚠️ Lütfen önce müsabaka skorunu giriniz!');
+                                    return;
+                                }
+                                const hakemVePersonelEksikleri = detayliRaporHakemEksikleriBul(mac?.kategori_adi, raporDetay);
+                                if (hakemVePersonelEksikleri.length > 0) {
+                                    alert(
+                                        '⛔ HAKEM VE GÖREVLİ BİLGİLERİ ZORUNLUDUR!\n\n' +
+                                        'Hakem bilgileri girilmeden rapor önizlenemez ve yönetime gönderilemez. Lütfen aşağıdaki eksik alanları doldurunuz:\n\n' +
+                                        hakemVePersonelEksikleri.map((e) => '❌ ' + e).join('\n')
+                                    );
+                                    return;
+                                }
+                                setOnizlemeModu(true);
+                            }}
                             className="w-full bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-black py-4.5 py-4 rounded-2xl shadow-[0_8px_25px_rgba(37,99,235,0.45)] text-xs sm:text-sm tracking-widest border border-blue-400 flex items-center justify-center gap-2"
                         >
                             <span className="text-lg">📄</span> GİRİŞİ TAMAMLA VE A4 RAPORU ÖNİZLE
@@ -6561,38 +6670,12 @@ const [kucukHeader, setKucukHeader] = useState(false);
             if ((olayDurumu === 'teknik_olay' || olayDurumu === 'emniyetlik_olay') && raporNotu.trim() === '') { alert("⚠️ Olaylı bir maç bildirdiniz. Lütfen detaylıca durumu yazınız."); return; }
 
             if (kayitTuru === 'detayli') {
-                const hakemModu = getHakemGosterimModu(islemYapilanMac.kategori_adi);
+                // 🔥 AMATÖR + GELİŞİM + KADINLAR KESİN HAKEM & GÖREVLİ GÜVENLİK DUVARI 🔥
+                const eksikler = detayliRaporHakemEksikleriBul(islemYapilanMac.kategori_adi, raporDetay);
 
-                // 🔥 EKSİK VERİ GÜVENLİK DUVARI 🔥
-                const eksikler = [];
-
-                // 1. HAKEM KONTROLLERİ
-                if (!raporDetay.hakem || raporDetay.hakem.trim() === '' || raporDetay.hakem.includes('TIKLA') || raporDetay.hakem.includes('YAZ')) {
-                    eksikler.push("Orta Hakem Adı");
-                }
-
-                if (hakemModu === 'uc_hakem' || hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu' || hakemModu === 'uc_ve_gozlemci') {
-                    if (!raporDetay.y_hakem_1 || raporDetay.y_hakem_1.trim() === '' || raporDetay.y_hakem_1.includes('TIKLA')) eksikler.push("1. Yardımcı Hakem Adı");
-                    if (!raporDetay.y_hakem_2 || raporDetay.y_hakem_2.trim() === '' || raporDetay.y_hakem_2.includes('TIKLA')) eksikler.push("2. Yardımcı Hakem Adı");
-                }
-
-                if (hakemModu === 'dort_ve_gozlemci' || hakemModu === 'dort_kutu') {
-                    if (!raporDetay.hakem_4 || raporDetay.hakem_4.trim() === '' || raporDetay.hakem_4.includes('TIKLA')) eksikler.push("4. Hakem Adı");
-                }
-
-                // 2. GÖZLEMCİ KONTROLÜ
-                if (hakemModu === 'dort_ve_gozlemci' || hakemModu === 'uc_ve_gozlemci') {
-                    if (!raporDetay.gozlemci || raporDetay.gozlemci.trim() === '' || raporDetay.gozlemci.includes('TIKLA')) eksikler.push("Müsabaka Gözlemcisi Adı");
-                }
-
-                // 3. EMNİYET VE SAĞLIK KONTROLLERİ
-                if (!raporDetay.guvenlik || raporDetay.guvenlik === '') eksikler.push("Güvenlik (Emniyet) Durumu (VAR / YOK)");
-                if (!raporDetay.saglik || raporDetay.saglik === '') eksikler.push("Sağlık Memuru Durumu (VAR / YOK)");
-
-                // EĞER EKSİK VARSA İŞLEMİ DURDUR VE KOMİSERİ UYAR
                 if (eksikler.length > 0) {
-                    alert("⛔ DİKKAT! RAPOR GÖNDERİLEMEZ.\n\nAşağıdaki alanları doldurmanız veya seçmeniz zorunludur:\n\n" + eksikler.map(e => "❌ " + e).join("\n"));
-                    return; // İşlemi kes, veritabanına eksik kayıt gitmesin!
+                    alert("⛔ DİKKAT! HAKEM BİLGİLERİ EKSİK OLDUĞU İÇİN RAPOR GÖNDERİLEMEZ.\n\nAşağıdaki alanları eksiksiz doldurmanız zorunludur:\n\n" + eksikler.map(e => "❌ " + e).join("\n"));
+                    return;
                 }
 
                 // 4. GELİŞİM LİGİ ÖZEL KESİN ZORUNLULUKLAR

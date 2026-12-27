@@ -4478,10 +4478,41 @@ const [macSilArama, setMacSilArama] = useState('')
                  );
              })()}
              
-             {detayliRaporGosterilirMi(mac.kategori_adi) && (tip === 'emniyet' || tip === 'teknik' || tip === 'olaysiz') && (
-                 <div className="mt-4">
-                    {parseDetay(mac.tff_rapor_detaylari)?.detayli_kaydedildi ? (
-                        <div className="tff-no-print">
+             {detayliRaporGosterilirMi(mac.kategori_adi) && (tip === 'emniyet' || tip === 'teknik' || tip === 'olaysiz') && (() => {
+                 const rDetay = parseDetay(mac.tff_rapor_detaylari);
+                 const hModu = getHakemGosterimModu(mac.kategori_adi);
+                 const ortaBos = !temizHakem(rDetay?.hakem);
+                 const yrdBos = hModu !== 'tek_hakem' && (!temizHakem(rDetay?.y_hakem_1) || !temizHakem(rDetay?.y_hakem_2));
+                 const hakemEksikMi = Boolean(rDetay?.detayli_kaydedildi && (ortaBos || yrdBos));
+
+                 return (
+                 <div className="mt-4 space-y-2.5">
+                    {rDetay?.detayli_kaydedildi ? (
+                        <div className="tff-no-print space-y-2.5">
+                            {hakemEksikMi && (
+                                <div className="bg-red-950/80 border-2 border-red-500 p-3.5 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+                                    <div className="text-xs font-black text-red-200">
+                                        ⚠️ DİKKAT: Bu raporda zorunlu hakem isimleri eksik girilmiş!
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={async () => {
+                                            if (!window.confirm(`${komiserTamIsim} isimli komiserin bu raporunu HAKEM BİLGİLERİ EKSİK olduğu için iade etmek istiyor musunuz?\n\nOnayladığınızda maç komiserin ekranında tekrar "Detaylı Rapor Bekliyor" durumuna düşecek ve hakemleri girmeden gönderemeyecektir.`)) return;
+                                            const guncelDetay = { ...rDetay, detayli_kaydedildi: false };
+                                            const { error } = await supabase.from('musabakalar').update({ tff_rapor_detaylari: guncelDetay }).eq('id', mac.id);
+                                            if (!error) {
+                                                sessizMacGuncelle(mac.id, { tff_rapor_detaylari: guncelDetay });
+                                                alert('✅ Rapor komisere iade edildi! Komiser hakem bilgilerini girmeden raporu tekrar gönderemeyecek.');
+                                            } else {
+                                                alert('Hata: ' + error.message);
+                                            }
+                                        }}
+                                        className="bg-red-600 hover:bg-red-500 text-white text-[11px] font-black px-3.5 py-2 rounded-lg shadow shrink-0 tracking-wider"
+                                    >
+                                        ↩️ HAKEM EKSİK — KOMİSERE İADE ET
+                                    </button>
+                                </div>
+                            )}
                             <button onClick={() => setTamEkranRaporMac(mac)} className="w-full bg-blue-900/40 hover:bg-blue-800/60 text-blue-300 border border-blue-800/50 py-4 rounded-lg font-black text-xs uppercase tracking-widest transition-colors flex items-center justify-center gap-2 shadow-lg">
                                 📄 TFF RESMİ TUTANAĞINI EKRANDA GÖR VE İNDİR
                             </button>
@@ -4490,7 +4521,8 @@ const [macSilArama, setMacSilArama] = useState('')
                         <div className="bg-red-950/40 border border-red-900/50 text-red-400 p-3 rounded-lg text-center text-xs font-bold flex items-center justify-center gap-2 animate-pulse">🚨 KOMİSER DETAYLI TFF RAPORUNU HENÜZ GÖNDERMEDİ</div>
                     )}
                  </div>
-             )}
+                 );
+             })()}
              {!isArsiv && mac.mac_durumu !== 'iptal_edildi' && !macBittiMi && (
                  <div className="flex justify-end gap-3 mt-4 border-t border-slate-800 pt-4"><button onClick={() => macIptalEt(mac.id)} className="bg-red-950/40 hover:bg-red-800/80 text-red-500 border border-red-900 px-3 py-1.5 rounded text-xs font-bold transition-colors">⛔ MAÇI İPTAL ET</button><button onClick={() => setDegisimAcikMacId(degisimAcikMacId === mac.id ? null : mac.id)} className="bg-blue-900/40 hover:bg-blue-800/80 text-blue-400 border border-blue-800/50 px-3 py-1.5 rounded text-xs font-bold transition-colors">🔄 KOMİSER DEĞİŞTİR</button></div>
              )}
@@ -5961,13 +5993,13 @@ const [macSilArama, setMacSilArama] = useState('')
                                 {aramaSonuclari.map((mac, i) => (
                                     <div 
                                         key={`arama-${i}`} 
-                                        // 🔥 TAM EKRAN RAPOR ROKETİ 🔥
+                                        // 🔥 TAM EKRAN RAPOR ROKETİ (DETAYLI RAPOR GÖNDERİLMEMİŞSE BOŞ KAĞIT YERİNE UYARI VERİR) 🔥
                                         onClick={() => {
-                                            // 1. Akordiyonla falan uğraşmadan direkt PDF/Yazdır tam ekranını yüzüne açar!
+                                            if (detayliRaporGosterilirMi(mac.kategori_adi) && !parseDetay(mac.tff_rapor_detaylari)?.detayli_kaydedildi) {
+                                                alert(`🚨 DETAYLI RAPOR HENÜZ GÖNDERİLMEDİ!\n\n${komiserIsmiBul(mac.komiser_id)} bu müsabakanın henüz sadece Hızlı Skorunu girmiştir; hakemlerin yer aldığı TFF Detaylı Raporunu henüz göndermemiştir.`);
+                                                return;
+                                            }
                                             setTamEkranRaporMac(mac);
-                                            
-                                            // (NOT: setGenelArama('') kodunu buradan sildik. 
-                                            // Böylece raporu çarpıdan kapattığında arama sonuçların ekranda hazır bekleyecek!)
                                         }}
                                         className="bg-slate-800 border border-slate-600 rounded-lg p-3 flex flex-col md:flex-row justify-between items-start md:items-center hover:bg-slate-700 transition-colors gap-3 cursor-pointer hover:border-blue-500 hover:shadow-[0_0_15px_rgba(59,130,246,0.3)]"
                                     >
