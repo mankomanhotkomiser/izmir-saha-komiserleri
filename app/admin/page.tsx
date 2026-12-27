@@ -2626,6 +2626,450 @@ const [macSilArama, setMacSilArama] = useState('')
   }
 
   const tffTutanakIndir = (mac: any, prefix: string = 'tff') => {
+      const katAdi = String(mac?.kategori_adi || '').toLocaleUpperCase('tr-TR');
+      let raporTuru = raporTurunuBelirle(mac?.kategori_adi);
+      if (katAdi.includes('KADIN') || katAdi.includes('KIZ') || katAdi.includes('PGL') || katAdi.includes('PROFESYONELLİĞE GEÇİŞ')) {
+          raporTuru = 'gelisim';
+      }
+
+      // 🔥 AMATÖR RAPORLAR İÇİN TEK A4 SIĞDIRMA & TAŞARSA BİREBİR İKİZ ÇERÇEVELİ (SAYFA 1/2 - 2/2) MOTORU 🔥
+      if (raporTuru === 'amator') {
+          try {
+              const safeDetay = parseDetay(mac?.tff_rapor_detaylari);
+              const hakemModu = getHakemGosterimModu(mac?.kategori_adi);
+              const komiserTamIsim = turkceBuyukHarf(komiserIsmiBul(mac?.komiser_id));
+              const komiserIlkIsim = komiserTamIsim.split(' ')[0] || 'KOMİSER';
+
+              const ihracEv = (Array.isArray(safeDetay?.ihrac_ev) ? safeDetay.ihrac_ev : []).filter(
+                  (x: any) => x && (String(x.forma || '').trim() || String(x.isim || '').trim() || String(x.lisans || '').trim())
+              );
+              const ihracMis = (Array.isArray(safeDetay?.ihrac_mis) ? safeDetay.ihrac_mis : []).filter(
+                  (x: any) => x && (String(x.forma || '').trim() || String(x.isim || '').trim() || String(x.lisans || '').trim())
+              );
+              const maxSatir = Math.max(ihracEv.length, ihracMis.length, 2);
+
+              const hakemSatirlari: Array<{ etiket: string; deger: string }> = [
+                  { etiket: 'HAKEM', deger: temizHakem(safeDetay?.hakem) || '-' }
+              ];
+              if (hakemModu !== 'tek_hakem') {
+                  hakemSatirlari.push({ etiket: '1.YRD.HAKEM', deger: temizHakem(safeDetay?.y_hakem_1) || '-' });
+                  hakemSatirlari.push({ etiket: '2.YRD.HAKEM', deger: temizHakem(safeDetay?.y_hakem_2) || '-' });
+              }
+              if (hakemModu === 'uc_ve_gozlemci' || hakemModu === 'dort_ve_gozlemci') {
+                  hakemSatirlari.push({ etiket: 'GÖZLEMCİ', deger: temizHakem(safeDetay?.gozlemci) || '-' });
+              }
+              if (hakemModu === 'dort_ve_gozlemci') {
+                  hakemSatirlari.push({ etiket: '4.HAKEM', deger: temizHakem(safeDetay?.hakem_4) || '-' });
+              }
+
+              const saglikDurum = safeDetay?.saglik === 'var' || safeDetay?.saglik_adi === 'VAR'
+                  ? 'VAR'
+                  : (safeDetay?.saglik === 'yok' || safeDetay?.saglik_adi === 'YOK' ? 'YOK' : '-');
+              const saglikEk = (safeDetay?.saglik === 'var' && safeDetay?.saglik_adi && safeDetay.saglik_adi !== 'VAR')
+                  ? ` (${turkceBuyukHarf(safeDetay.saglik_adi)})`
+                  : '';
+
+              const guvenlikDurum = safeDetay?.guvenlik === 'var' || safeDetay?.guvenlik_amiri === 'VAR'
+                  ? 'VAR'
+                  : (safeDetay?.guvenlik === 'yok' || safeDetay?.guvenlik_amiri === 'YOK' ? 'YOK' : '-');
+              const guvenlikEk = (safeDetay?.guvenlik === 'var' && safeDetay?.guvenlik_amiri && safeDetay.guvenlik_amiri !== 'VAR')
+                  ? ` (${turkceBuyukHarf(safeDetay.guvenlik_amiri)})`
+                  : '';
+
+              const olayMetni = (safeDetay?.tff_not && String(safeDetay.tff_not).trim() !== '')
+                  ? String(safeDetay.tff_not).trim()
+                  : (mac?.rapor_notu && String(mac.rapor_notu).trim() !== ''
+                      ? String(mac.rapor_notu).trim()
+                      : 'Herhangi bir olay gerçekleşmedi.');
+
+              const ekRaporlar = (Array.isArray(safeDetay?.ek_raporlar) ? safeDetay.ek_raporlar : []).map((ek: any) => ({
+                  f1: ek?.foto_url_1 || ek?.foto_url || '',
+                  f2: ek?.foto_url_2 || '',
+                  text: String(ek?.text || '')
+              }));
+
+              const pdfData = {
+                  logo: AMATOR_MERKEZ_LOGO,
+                  sehir: turkceBuyukHarf(mac?.sehir || aktifAdmin?.sehir || 'İZMİR'),
+                  macNo: formatMacKodu(mac?.mac_kodu),
+                  stad: turkceBuyukHarf(mac?.saha || '-'),
+                  kategori: turkceBuyukHarf(mac?.kategori_adi || '-'),
+                  evSahibi: turkceBuyukHarf(mac?.ev_sahibi || '-'),
+                  misafir: turkceBuyukHarf(mac?.misafir_takim || '-'),
+                  evSkor: mac?.ev_sahibi_skor !== null && mac?.ev_sahibi_skor !== undefined ? String(mac.ev_sahibi_skor) : '-',
+                  misSkor: mac?.misafir_skor !== null && mac?.misafir_skor !== undefined ? String(mac.misafir_skor) : '-',
+                  tarih: guvenliTarih(mac?.tarih),
+                  saat: guvenliSaat(mac?.saat),
+                  hakemBaslik: hakemModu === 'tek_hakem' ? 'HAKEM BİLGİLERİ' : (hakemModu === 'uc_hakem' ? 'HAKEMLER' : 'HAKEMLER VE GÖZLEMCİ'),
+                  hakemSatirlari,
+                  saglik: `${saglikDurum}${saglikEk}`,
+                  guvenlik: `${guvenlikDurum}${guvenlikEk}`,
+                  ihracSatirlar: Array.from({ length: maxSatir }).map((_, idx) => ({
+                      evForma: String(ihracEv[idx]?.forma || ''),
+                      evIsim: turkceBuyukHarf(ihracEv[idx]?.isim || ''),
+                      evLisans: String(ihracEv[idx]?.lisans || ''),
+                      misForma: String(ihracMis[idx]?.forma || ''),
+                      misIsim: turkceBuyukHarf(ihracMis[idx]?.isim || ''),
+                      misLisans: String(ihracMis[idx]?.lisans || '')
+                  })),
+                  olayMetni,
+                  raporTarihi: safeDetay?.islem_saati ? new Date(safeDetay.islem_saati).toLocaleDateString('tr-TR') : new Date().toLocaleDateString('tr-TR'),
+                  komiserTamIsim,
+                  komiserIlkIsim,
+                  ekRaporlar
+              };
+
+              const printWindow = window.open('', '_blank');
+              if (!printWindow) {
+                  alert("Lütfen tarayıcınızın 'Açılır Pencere' (Pop-up) engelleyicisini kapatın.");
+                  return;
+              }
+
+              const safeJson = JSON.stringify(pdfData).replace(/</g, '\\u003c');
+              const doc = printWindow.document;
+              doc.write(`<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=794, initial-scale=1">
+<title>TFF_Raporu_${pdfData.evSahibi}_vs_${pdfData.misafir}</title>
+<style>
+  @page { size: A4 portrait; margin: 0mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  html, body { margin: 0; padding: 0; width: 210mm; background: #ffffff; color: #000000; font-family: Arial, Helvetica, sans-serif; }
+  #sayfalar-kapsayici { width: 210mm; margin: 0 auto; background: #ffffff; }
+  .a4-sheet {
+    width: 210mm;
+    height: 293mm;
+    padding: 6.5mm 7.5mm 2.5mm 7.5mm;
+    background: #ffffff;
+    page-break-after: always;
+    break-after: page;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    overflow: hidden;
+    position: relative;
+  }
+  .a4-sheet:last-child { page-break-after: auto; break-after: auto; }
+  .a4-frame {
+    width: 100%;
+    height: 100%;
+    border: 2.5px solid #0f172a;
+    padding: 5mm 6mm;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: #ffffff;
+  }
+  .sayfa-ust-etiket {
+    display: none;
+    position: absolute;
+    top: 4.5mm;
+    right: 6mm;
+    border: 1.5px solid #000;
+    background: #f8fafc;
+    padding: 3px 9px;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+  }
+  .tff-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    border-bottom: 3px double #dc2626;
+    padding-bottom: 7px;
+    margin-bottom: 9px;
+    flex-shrink: 0;
+  }
+  .tff-header img { height: 48px; width: auto; margin-bottom: 3px; }
+  .tff-header .tff-mini { font-size: 9px; font-weight: 900; letter-spacing: 0.16em; color: #e30a17; }
+  .tff-header h2 { margin: 2px 0 0 0; font-size: 18px; font-weight: 900; letter-spacing: 0.08em; }
+  .tff-header h3 { margin: 2px 0 0 0; font-size: 13.5px; font-weight: 800; letter-spacing: 0.04em; }
+  .kutu-tablo { width: 100%; border: 1px solid #000; border-collapse: collapse; margin-bottom: 9px; flex-shrink: 0; }
+  .kutu-tablo td, .kutu-tablo th { border: 1px dashed #000; padding: 4.5px 7px; font-size: 10.5px; vertical-align: middle; }
+  .kutu-tablo .tam-cizgi-sag { border-right: 1px solid #000 !important; }
+  .kutu-tablo .tam-cizgi-alt { border-bottom: 1px solid #000 !important; }
+  .bg-gri { background: #f1f5f9; }
+  .ihrac-baslik {
+    text-align: center; font-weight: 900; font-size: 12px; letter-spacing: 0.2em;
+    border-bottom: 2px solid #000; width: 125px; margin: 0 auto 5px auto; padding-bottom: 2px; flex-shrink: 0;
+  }
+  .olay-bolumu { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .olay-baslik {
+    font-size: 10.5px; font-weight: 800; text-align: center; border-bottom: 1px solid #000;
+    padding-bottom: 3px; margin: 0 0 6px 0; letter-spacing: 0.03em; flex-shrink: 0;
+  }
+  .olay-kutusu {
+    flex: 1; min-height: 0; border: 1px solid #475569; border-radius: 4px; padding: 8px 10px;
+    font-family: Georgia, "Times New Roman", serif; font-size: 12.2px; line-height: 1.5;
+    white-space: pre-wrap; word-break: break-word; overflow: hidden; color: #000;
+  }
+  .tff-footer {
+    margin-top: 8px; padding-top: 6px; border-top: 1px solid #000;
+    display: flex; justify-content: space-between; align-items: flex-end; flex-shrink: 0;
+  }
+  .sayfa-alt-etiket {
+    display: none; font-size: 10px; font-weight: 900; letter-spacing: 0.08em;
+    border: 1px solid #000; padding: 2px 9px; border-radius: 3px; background: #f8fafc;
+  }
+  .imza-kutu { text-align: center; min-width: 175px; }
+  .imza-el { font-family: "Brush Script MT", "Segoe Script", cursive; font-size: 19px; font-style: italic; color: #1e293b; line-height: 1; margin-bottom: 2px; }
+  .imza-ad { font-size: 12px; font-weight: 900; border-bottom: 1px solid #000; padding: 0 10px 2px 10px; }
+  .imza-unvan { font-size: 9.5px; font-weight: 800; margin-top: 2px; }
+  .ek-foto-grid { display: grid; gap: 10px; margin-bottom: 10px; flex-shrink: 0; }
+  .ek-foto-kutu { border: 1px dashed #000; height: 350px; display: flex; align-items: center; justify-content: center; position: relative; background: #f8fafc; padding: 8px; }
+  .ek-foto-kutu img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .ek-foto-etiket { position: absolute; top: -7px; left: 8px; background: #fff; border: 1px solid #cbd5e1; font-size: 9px; font-weight: 800; padding: 1px 6px; }
+</style>
+</head>
+<body>
+<div id="sayfalar-kapsayici"></div>
+<script>
+  var D = ${safeJson};
+  var NL = String.fromCharCode(10);
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function ustBaslikHtml(altBaslik) {
+    return '<div class="sayfa-ust-etiket"></div>' +
+      '<div class="tff-header">' +
+        '<img src="' + esc(D.logo) + '" crossorigin="anonymous" alt="TFF" />' +
+        '<div class="tff-mini">TFF</div>' +
+        '<h2>TÜRKİYE FUTBOL FEDERASYONU</h2>' +
+        '<h3>' + esc(altBaslik || 'SAHA KOMİSERİ RAPORU') + '</h3>' +
+      '</div>';
+  }
+
+  function tamMacTabloHtml() {
+    return '<table class="kutu-tablo">' +
+      '<tr>' +
+        '<td colspan="2" class="tam-cizgi-sag" style="width:50%;"><span style="font-size:9.5px;font-weight:800;">MÜSABAKANIN YAPILDIĞI YER:</span> <span style="font-size:16px;font-weight:900;letter-spacing:0.05em;margin-left:4px;">' + esc(D.sehir) + '</span></td>' +
+        '<td colspan="2" style="width:50%;"><div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:9.5px;font-weight:800;">MÜSABAKA NO:</span><span style="font-size:12.5px;font-weight:800;">' + esc(D.macNo) + '</span></div></td>' +
+      '</tr>' +
+      '<tr>' +
+        '<td colspan="2" class="tam-cizgi-sag bg-gri" style="text-align:center;font-weight:800;font-size:10.5px;">KARŞILAŞAN KULÜPLER</td>' +
+        '<td colspan="2"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><span style="font-size:9.5px;font-weight:800;white-space:nowrap;">STAD ADI:</span><span style="font-size:10.5px;font-weight:800;text-align:right;">' + esc(D.stad) + '</span></div></td>' +
+      '</tr>' +
+      '<tr>' +
+        '<td style="width:39%;"><span style="font-size:9px;font-weight:800;display:inline-block;width:48px;">EV SAHİBİ:</span> <span style="font-size:10.5px;font-weight:800;">' + esc(D.evSahibi) + '</span></td>' +
+        '<td class="tam-cizgi-sag bg-gri" style="width:11%;text-align:center;"><div style="font-size:8.5px;font-weight:800;">SKOR</div><div style="font-size:15px;font-weight:900;">' + esc(D.evSkor) + '</div></td>' +
+        '<td colspan="2"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><span style="font-size:9.5px;font-weight:800;">KATEGORİ:</span><span style="font-size:10px;font-weight:800;text-align:right;">' + esc(D.kategori) + '</span></div></td>' +
+      '</tr>' +
+      '<tr>' +
+        '<td rowspan="2"><span style="font-size:9px;font-weight:800;display:inline-block;width:48px;">MİSAFİR:</span> <span style="font-size:10.5px;font-weight:800;">' + esc(D.misafir) + '</span></td>' +
+        '<td rowspan="2" class="tam-cizgi-sag bg-gri" style="text-align:center;font-size:15px;font-weight:900;">' + esc(D.misSkor) + '</td>' +
+        '<td colspan="2"><div style="display:flex;justify-content:space-between;"><span style="font-size:9.5px;font-weight:800;">TARİH:</span><span style="font-size:10.5px;font-weight:800;">' + esc(D.tarih) + '</span></div></td>' +
+      '</tr>' +
+      '<tr>' +
+        '<td colspan="2"><div style="display:flex;justify-content:space-between;"><span style="font-size:9.5px;font-weight:800;">SAAT:</span><span style="font-size:10.5px;font-weight:800;">' + esc(D.saat) + '</span></div></td>' +
+      '</tr>' +
+    '</table>';
+  }
+
+  function kompaktMacTabloHtml() {
+    return '<table class="kutu-tablo">' +
+      '<tr class="bg-gri">' +
+        '<td class="tam-cizgi-sag" style="width:55%;font-weight:900;font-size:10.5px;">' + esc(D.evSahibi) + ' (' + esc(D.evSkor) + ') - (' + esc(D.misSkor) + ') ' + esc(D.misafir) + '</td>' +
+        '<td class="tam-cizgi-sag" style="width:25%;font-weight:800;font-size:10px;text-align:center;">TARİH: ' + esc(D.tarih) + ' ' + esc(D.saat) + '</td>' +
+        '<td style="width:20%;font-weight:800;font-size:10px;text-align:center;">NO: ' + esc(D.macNo) + '</td>' +
+      '</tr>' +
+      '<tr>' +
+        '<td class="tam-cizgi-sag" style="font-size:10px;font-weight:800;">STAD: ' + esc(D.stad) + '</td>' +
+        '<td colspan="2" style="font-size:10px;font-weight:800;text-align:center;">KATEGORİ: ' + esc(D.kategori) + ' (' + esc(D.sehir) + ')</td>' +
+      '</tr>' +
+    '</table>';
+  }
+
+  function gorevlilerVeIhracHtml() {
+    var hRows = D.hakemSatirlari.map(function(h, idx) {
+      var borderB = idx < D.hakemSatirlari.length - 1 ? 'border-bottom:1px dashed #000;' : '';
+      return '<div style="display:flex;align-items:center;padding:4px 7px;' + borderB + '">' +
+        '<span style="font-size:9.5px;font-weight:800;width:82px;flex-shrink:0;">' + esc(h.etiket) + '</span>' +
+        '<span style="font-size:11px;font-weight:900;">' + esc(h.deger) + '</span>' +
+      '</div>';
+    }).join('');
+
+    var iRows = D.ihracSatirlar.map(function(r, idx) {
+      var bAlt = idx < D.ihracSatirlar.length - 1 ? 'border-bottom:1px dashed #000;' : '';
+      var evFs = r.evForma.length > 3 ? '8px' : '10.5px';
+      var misFs = r.misForma.length > 3 ? '8px' : '10.5px';
+      return '<div style="display:grid;grid-template-columns:1fr 1fr;min-height:23px;text-align:center;' + bAlt + '">' +
+        '<div style="display:grid;grid-template-columns:3fr 6fr 3fr;border-right:1px solid #000;align-items:center;">' +
+          '<div style="padding:2.5px 3px;border-right:1px dashed #000;font-weight:900;font-size:' + evFs + ';word-break:break-word;">' + esc(r.evForma) + '</div>' +
+          '<div style="padding:2.5px 5px;border-right:1px dashed #000;font-weight:800;font-size:10px;text-align:left;word-break:break-word;">' + esc(r.evIsim) + '</div>' +
+          '<div style="padding:2.5px 3px;font-weight:800;font-size:9.5px;word-break:break-all;">' + esc(r.evLisans) + '</div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:3fr 6fr 3fr;align-items:center;">' +
+          '<div style="padding:2.5px 3px;border-right:1px dashed #000;font-weight:900;font-size:' + misFs + ';word-break:break-word;">' + esc(r.misForma) + '</div>' +
+          '<div style="padding:2.5px 5px;border-right:1px dashed #000;font-weight:800;font-size:10px;text-align:left;word-break:break-word;">' + esc(r.misIsim) + '</div>' +
+          '<div style="padding:2.5px 3px;font-weight:800;font-size:9.5px;word-break:break-all;">' + esc(r.misLisans) + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    return '<div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #000;margin-bottom:9px;flex-shrink:0;">' +
+      '<div class="bg-gri" style="padding:4px;border-right:1px solid #000;border-bottom:1px dashed #000;text-align:center;font-size:10px;font-weight:800;">' + esc(D.hakemBaslik) + '</div>' +
+      '<div class="bg-gri" style="padding:4px;border-bottom:1px dashed #000;text-align:center;font-size:10px;font-weight:800;">MÜSABAKADA GÖREVLİ PERSONELLER</div>' +
+      '<div style="border-right:1px solid #000;display:flex;flex-direction:column;justify-content:center;">' + hRows + '</div>' +
+      '<div style="display:flex;flex-direction:column;">' +
+        '<div style="flex:1;display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px dashed #000;"><span style="font-size:9.5px;font-weight:800;">SAĞLIK MEMURU</span><span style="font-size:11px;font-weight:900;text-align:center;flex:1;">' + esc(D.saglik) + '</span></div>' +
+        '<div style="flex:1;display:flex;align-items:center;justify-content:space-between;padding:5px 8px;"><span style="font-size:9.5px;font-weight:800;">GÜVENLİK</span><span style="font-size:11px;font-weight:900;text-align:center;flex:1;">' + esc(D.guvenlik) + '</span></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="ihrac-baslik">İ H R A Ç L A R</div>' +
+    '<div style="border:1px solid #000;margin-bottom:9px;flex-shrink:0;">' +
+      '<div class="bg-gri" style="display:grid;grid-template-columns:1fr 1fr;text-align:center;font-size:10.5px;font-weight:800;border-bottom:1px solid #000;">' +
+        '<div style="padding:4px;border-right:1px solid #000;">EV SAHİBİ KULÜP</div><div style="padding:4px;">MİSAFİR KULÜP</div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;text-align:center;font-size:8.5px;font-weight:800;border-bottom:1px solid #000;background:#f8fafc;">' +
+        '<div style="display:grid;grid-template-columns:3fr 6fr 3fr;border-right:1px solid #000;"><div style="padding:3px;border-right:1px dashed #000;">FORMA / GÖREV</div><div style="padding:3px;border-right:1px dashed #000;">ADI SOYADI</div><div style="padding:3px;">LİSANS NO</div></div>' +
+        '<div style="display:grid;grid-template-columns:3fr 6fr 3fr;"><div style="padding:3px;border-right:1px dashed #000;">FORMA / GÖREV</div><div style="padding:3px;border-right:1px dashed #000;">ADI SOYADI</div><div style="padding:3px;">LİSANS NO</div></div>' +
+      '</div>' +
+      iRows +
+    '</div>';
+  }
+
+  function altImzaHtml() {
+    return '<div class="tff-footer">' +
+      '<div style="font-size:10.5px;font-weight:800;">Rapor düzenlenme tarihi: <span style="border-bottom:1px dotted #000;padding:0 6px 1px 6px;margin-left:4px;">' + esc(D.raporTarihi) + '</span></div>' +
+      '<div class="sayfa-alt-etiket"></div>' +
+      '<div class="imza-kutu">' +
+        '<div class="imza-el">' + esc(D.komiserIlkIsim) + '</div>' +
+        '<div class="imza-ad">' + esc(D.komiserTamIsim) + '</div>' +
+        '<div class="imza-unvan">SAHA KOMİSERİ</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  var kapsayici = document.getElementById('sayfalar-kapsayici');
+
+  function anaSayfaOlustur(sayfaNo) {
+    var sheet = document.createElement('div');
+    sheet.className = 'a4-sheet';
+    var ilkMi = sayfaNo === 1;
+    sheet.innerHTML =
+      '<div class="a4-frame">' +
+        ustBaslikHtml('SAHA KOMİSERİ RAPORU') +
+        (ilkMi ? tamMacTabloHtml() + gorevlilerVeIhracHtml() : kompaktMacTabloHtml()) +
+        '<div class="olay-bolumu">' +
+          '<h4 class="olay-baslik">' + (ilkMi ? 'SEYİRCİ TAŞKINLIKLARI, YÖNETİCİ VE FUTBOLCULARIN HAREKET VE TUTUMLARI' : 'SEYİRCİ TAŞKINLIKLARI, YÖNETİCİ VE FUTBOLCULARIN HAREKET VE TUTUMLARI (DEVAMI - SAYFA ' + sayfaNo + ')') + '</h4>' +
+          '<div class="olay-kutusu"></div>' +
+        '</div>' +
+        altImzaHtml() +
+      '</div>';
+    kapsayici.appendChild(sheet);
+    return sheet.querySelector('.olay-kutusu');
+  }
+
+  function sayfalariKur() {
+    kapsayici.innerHTML = '';
+    var kutu1 = anaSayfaOlustur(1);
+    var kalan = String(D.olayMetni || '').trim() || 'Herhangi bir olay gerçekleşmedi.';
+    kutu1.textContent = kalan;
+
+    // 1 sayfaya tam sığıyorsa hiç bölme!
+    if (!(kutu1.clientHeight >= 55 && kutu1.scrollHeight <= kutu1.clientHeight + 2)) {
+      var aktifKutu = kutu1;
+      var sNo = 1;
+      while (kalan.length > 0 && sNo < 15) {
+        aktifKutu.textContent = kalan;
+        if (aktifKutu.clientHeight >= 55 && aktifKutu.scrollHeight <= aktifKutu.clientHeight + 2) {
+          break;
+        }
+        var devamNotu = NL + NL + "↳ (Raporun devamı Sayfa " + (sNo + 1) + "'dedir...)";
+        var alt = 0, ust = kalan.length, enIyi = 0;
+        if (aktifKutu.clientHeight >= 75) {
+          while (alt <= ust) {
+            var orta = Math.floor((alt + ust) / 2);
+            aktifKutu.textContent = kalan.slice(0, orta) + devamNotu;
+            if (aktifKutu.scrollHeight <= aktifKutu.clientHeight + 1) {
+              enIyi = orta;
+              alt = orta + 1;
+            } else {
+              ust = orta - 1;
+            }
+          }
+        }
+        if (enIyi === 0) {
+          aktifKutu.textContent = "↳ (Olay anlatımı Sayfa " + (sNo + 1) + "'dedir...)";
+        } else {
+          var kesim = enIyi;
+          var sonBosluk = Math.max(kalan.lastIndexOf(' ', enIyi), kalan.lastIndexOf(NL, enIyi));
+          if (sonBosluk > enIyi * 0.55) kesim = sonBosluk;
+          aktifKutu.textContent = kalan.slice(0, kesim).replace(/\\s+$/g, '') + devamNotu;
+          kalan = kalan.slice(kesim).replace(/^\\s+/g, '');
+        }
+        if (kalan.length > 0) {
+          sNo++;
+          aktifKutu = anaSayfaOlustur(sNo);
+        }
+      }
+    }
+
+    // Fotoğraflı Ek Raporlar varsa her birini aynı A4 çerçevesiyle ekle
+    if (Array.isArray(D.ekRaporlar) && D.ekRaporlar.length > 0) {
+      D.ekRaporlar.forEach(function(ek, idx) {
+        var sheet = document.createElement('div');
+        sheet.className = 'a4-sheet';
+        var ikiFoto = Boolean(ek.f1 && ek.f2);
+        var fotoHtml = '';
+        if (ek.f1 || ek.f2) {
+          fotoHtml = '<div class="ek-foto-grid" style="grid-template-columns:' + (ikiFoto ? '1fr 1fr' : '1fr') + ';">' +
+            (ek.f1 ? '<div class="ek-foto-kutu"><span class="ek-foto-etiket">1. FOTOĞRAFLI KANIT</span><img src="' + esc(ek.f1) + '" crossorigin="anonymous" /></div>' : '') +
+            (ek.f2 ? '<div class="ek-foto-kutu"><span class="ek-foto-etiket">2. FOTOĞRAFLI KANIT</span><img src="' + esc(ek.f2) + '" crossorigin="anonymous" /></div>' : '') +
+          '</div>';
+        }
+        sheet.innerHTML =
+          '<div class="a4-frame">' +
+            ustBaslikHtml('SAHA KOMİSERİ EK RAPOR (EK-' + (idx + 1) + ')') +
+            kompaktMacTabloHtml() +
+            fotoHtml +
+            '<div class="olay-bolumu">' +
+              '<h4 class="olay-baslik">OLAY DETAYI VE EK AÇIKLAMA</h4>' +
+              '<div class="olay-kutusu"></div>' +
+            '</div>' +
+            altImzaHtml() +
+          '</div>';
+        kapsayici.appendChild(sheet);
+        sheet.querySelector('.olay-kutusu').textContent = ek.text || '';
+      });
+    }
+
+    // Toplam sayfa sayısı 2 veya daha fazlaysa tüm sayfalara SAYFA 1 / 2, SAYFA 2 / 2 damgası bas
+    var tumSayfalar = kapsayici.querySelectorAll('.a4-sheet');
+    if (tumSayfalar.length > 1) {
+      tumSayfalar.forEach(function(sh, i) {
+        var etiketMetni = 'SAYFA ' + (i + 1) + ' / ' + tumSayfalar.length;
+        var ustEt = sh.querySelector('.sayfa-ust-etiket');
+        var altEt = sh.querySelector('.sayfa-alt-etiket');
+        if (ustEt) { ustEt.textContent = etiketMetni; ustEt.style.display = 'block'; }
+        if (altEt) { altEt.textContent = etiketMetni; altEt.style.display = 'block'; }
+      });
+    }
+  }
+
+  sayfalariKur();
+  window.onload = function() {
+    setTimeout(function() {
+      window.print();
+      window.close();
+    }, 500);
+  };
+</script>
+</body>
+</html>`);
+              doc.close();
+              return;
+          } catch (err) {
+              alert("PDF/Yazdır ekranı hazırlanırken bir sorun oluştu.");
+              return;
+          }
+      }
+
+      // GELİŞİM VE KADIN LİGLERİ ÇOK SAYFALI RAPOR AKIŞI
       const element = document.getElementById(`${prefix}-form-${mac.id}`);
       if (!element) {
           alert("Rapor ekranda bulunamadı. Lütfen sayfayı yenileyip tekrar deneyin.");
@@ -2633,19 +3077,18 @@ const [macSilArama, setMacSilArama] = useState('')
       }
 
       try {
-          // 1. Ekrandaki görünümü bozmadan klon al ve 296mm kesme kilidini tamamen kaldır
           const clone = element.cloneNode(true) as HTMLElement;
           clone.querySelectorAll('style').forEach((s) => s.remove());
           clone.querySelectorAll('.tff-no-print').forEach((el) => el.remove());
 
-          clone.classList.remove('flex', 'flex-col', 'gap-8', 'bg-slate-200', 'p-4');
+          clone.className = '';
           clone.style.display = 'block';
           clone.style.background = '#ffffff';
           clone.style.padding = '0';
           clone.style.margin = '0';
+          clone.style.border = 'none';
           clone.style.width = '100%';
 
-          // 2. Sayfa kutularını ve olay metni kapsayıcılarını çok sayfalı akışa aç
           clone.querySelectorAll('.print-page, .bolunmez').forEach((pageEl: any) => {
               pageEl.classList.remove('flex', 'flex-col', 'bolunmez', 'h-[1100px]', 'overflow-hidden');
               pageEl.style.display = 'block';
@@ -2654,17 +3097,6 @@ const [macSilArama, setMacSilArama] = useState('')
               pageEl.style.overflow = 'visible';
           });
 
-          clone.querySelectorAll('.flex-1').forEach((el: any) => {
-              el.classList.remove('flex-1');
-              if (el.classList.contains('flex-col')) {
-                  el.classList.remove('flex', 'flex-col');
-                  el.style.display = 'block';
-              }
-              el.style.height = 'auto';
-              el.style.overflow = 'visible';
-          });
-
-          // 3. Input içindeki hakem ve ihraç metinlerini kesilmeyen düz yazıya çevir
           const origInputs = element.querySelectorAll('input');
           const cloneInputs = clone.querySelectorAll('input');
           cloneInputs.forEach((inp, idx) => {
@@ -2682,95 +3114,45 @@ const [macSilArama, setMacSilArama] = useState('')
               return;
           }
 
-          const reportHtml = clone.outerHTML;
           const doc = printWindow.document;
-
           doc.write(`
               <!DOCTYPE html>
               <html>
               <head>
                   <title>TFF_Raporu_${mac.ev_sahibi}_vs_${mac.misafir_takim}</title>
                   <meta charset="utf-8">
+                  <meta name="viewport" content="width=794, initial-scale=1">
                   <script src="https://cdn.tailwindcss.com"></script>
                   <style>
-                      @page { margin: 10mm; size: A4 portrait; }
-                      @media print {
-                          html, body {
-                              -webkit-print-color-adjust: exact !important;
-                              print-color-adjust: exact !important;
-                              background-color: #ffffff !important;
-                              margin: 0 !important;
-                              padding: 0 !important;
-                              height: auto !important;
-                              overflow: visible !important;
-                          }
-                          .tff-no-print { display: none !important; }
-                          .mobile-zoom {
-                              zoom: 1 !important;
-                              transform: none !important;
-                              width: 100% !important;
-                              display: block !important;
-                          }
+                      @page { margin: 8mm; size: A4 portrait; }
+                      html, body {
+                          -webkit-print-color-adjust: exact !important;
+                          print-color-adjust: exact !important;
+                          background-color: #ffffff !important;
+                          margin: 0 !important;
+                          padding: 0 !important;
                       }
-                      body { font-family: Arial, sans-serif; background: #ffffff; color: #000000; }
+                      .tff-no-print { display: none !important; }
                       .print-page {
                           display: block !important;
                           width: 100% !important;
-                          height: auto !important;
-                          min-height: 0 !important;
-                          max-height: none !important;
-                          overflow: visible !important;
-                          margin: 0 auto !important;
                           padding: 6mm !important;
                           border: 2px solid #000000 !important;
-                          -webkit-box-decoration-break: clone;
-                          box-decoration-break: clone;
                           background: #ffffff !important;
                           box-sizing: border-box !important;
-                          page-break-inside: auto !important;
-                          break-inside: auto !important;
                           page-break-after: always !important;
                           break-after: page !important;
                       }
-                      .print-page:last-of-type {
-                          page-break-after: auto !important;
-                          break-after: auto !important;
-                      }
-                      .page-break-before-always {
-                          page-break-before: always !important;
-                          break-before: page !important;
-                      }
-                      .tablo-koru, .imza-koru {
-                          page-break-inside: avoid !important;
-                          break-inside: avoid !important;
-                      }
-                      .olay-akis-metni {
-                          display: block !important;
-                          height: auto !important;
-                          overflow: visible !important;
-                          white-space: pre-wrap !important;
-                          word-break: break-word !important;
-                          overflow-wrap: anywhere !important;
-                          page-break-inside: auto !important;
-                          break-inside: auto !important;
-                      }
-                      .border-black { border-color: #000000 !important; }
-                      .border-double { border-style: double !important; }
-                      .border-dashed { border-style: dashed !important; }
-                      .bg-slate-100 { background-color: #f1f5f9 !important; }
-                      .bg-slate-50 { background-color: #f8fafc !important; }
+                      .print-page:last-of-type { page-break-after: auto !important; break-after: auto !important; }
                   </style>
               </head>
               <body>
-                  <div style="width: 100%; max-width: 780px; margin: 0 auto; background: white; display: block;">
-                      ${reportHtml}
+                  <div style="width: 100%; max-width: 780px; margin: 0 auto; background: white;">
+                      ${clone.outerHTML}
                   </div>
                   <script>
                       window.onload = function() {
-                          setTimeout(function() {
-                              window.print();
-                              window.close();
-                          }, 800);
+                          setTimeout(function() { window.print(); window.close(); }, 800);
                       };
                   </script>
               </body>
